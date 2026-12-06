@@ -1,189 +1,9 @@
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>METHAQ SMART SCANNER PRO</title>
-
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-
-<style>
-:root{
- --bg:#101827;--panel:#1c2940;--text:#fff;
- --muted:#aab6cc;--border:#34435d;--accent:#647eea;
-}
-body.light{
- color-scheme:light;
- --bg:#f1f4f9;--panel:#fff;--text:#172033;
- --muted:#657087;--border:#dce2ed;--accent:#365edb;
-}
-*{box-sizing:border-box}
-body{
- margin:0;background:var(--bg);color:var(--text);
- font-family:Tahoma,Arial,sans-serif;transition:.2s;
-}
-header{
- position:sticky;top:0;z-index:5;background:var(--panel);
- border-bottom:1px solid var(--border);padding:15px;
- display:flex;justify-content:space-between;align-items:center;
-}
-h1{font-size:17px;margin:0}
-main{max-width:850px;margin:auto;padding:14px}
-.card{
- background:var(--panel);border:1px solid var(--border);
- border-radius:17px;padding:16px;margin:14px 0;
-}
-h2{font-size:17px;margin:0 0 12px}
-p,.hint{font-size:13px;color:var(--muted);line-height:1.8}
-button,.upload{
- border:0;border-radius:11px;padding:12px 15px;
- background:var(--accent);color:white;font-weight:bold;
- font-size:14px;cursor:pointer;display:inline-block;
-}
-button:disabled{opacity:.5;cursor:not-allowed}
-.green{background:#16845c}
-.gray{background:#53627a}
-input[type=file]{display:none}
-.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-.preview{
- display:block;width:100%;max-height:420px;
- object-fit:contain;background:#080e18;border-radius:12px;
- margin-top:12px;
-}
-.status{font-size:13px;color:#27b987;line-height:1.8;font-weight:bold;word-break:break-word}
-.status.warn{color:#f59e0b}
-.status.err{color:#ef4444}
-select{
- width:100%;padding:12px;border-radius:10px;
- background:var(--bg);color:var(--text);
- border:1px solid var(--border);
-}
-.choice{
- display:flex;gap:10px;align-items:flex-start;
- padding:12px;border:1px solid var(--border);
- border-radius:12px;margin:9px 0;cursor:pointer;
-}
-.choice input{margin-top:4px}
-footer{text-align:center;padding:25px;color:var(--muted)}
-footer a{color:var(--accent);text-decoration:none;font-weight:bold}
-canvas{max-width:100%;height:auto}
-</style>
-</head>
-
-<body>
-<header>
- <h1>✦ METHAQ SMART SCANNER PRO</h1>
- <button onclick="theme()">☀️ / 🌙</button>
-</header>
-
-<main>
-
-<section class="card">
- <h2>📷 حالة محرك القص</h2>
- <p class="status warn" id="engineStatus">⏳ جارٍ تحميل محرك OpenCV...</p>
- <p id="engineHint">إذا تأخر التحميل أكثر من 10 ثوانٍ، سيتم تجربة رابط بديل تلقائياً.</p>
-</section>
-
-<section class="card">
- <h2>1 ـ الصورة الأمامية</h2>
- <div class="actions">
-  <label class="upload">📁 اختيار الأمامية
-   <input type="file" accept="image/*" id="frontFile">
-  </label>
-  <label class="upload" style="background:#16845c">📸 تصوير الأمامية
-   <input type="file" accept="image/*" capture="environment" id="frontCamera">
-  </label>
- </div>
- <img id="frontPreview" class="preview" hidden>
- <div class="actions">
-  <button id="frontCrop" onclick="scan('front')" disabled>✦ قص الأمامية تلقائياً</button>
-  <button class="gray" onclick="manual('front')">قص يدوي</button>
-  <button class="gray" onclick="resetSide('front')">إعادة الأصل</button>
- </div>
- <p id="frontStatus" class="status">لم يتم اختيار الصورة الأمامية.</p>
-</section>
-
-<section class="card">
- <h2>2 ـ الصورة الخلفية</h2>
- <div class="actions">
-  <label class="upload">📁 اختيار الخلفية
-   <input type="file" accept="image/*" id="backFile">
-  </label>
-  <label class="upload" style="background:#16845c">📸 تصوير الخلفية
-   <input type="file" accept="image/*" capture="environment" id="backCamera">
-  </label>
- </div>
- <img id="backPreview" class="preview" hidden>
- <div class="actions">
-  <button id="backCrop" onclick="scan('back')" disabled>✦ قص الخلفية تلقائياً</button>
-  <button class="gray" onclick="manual('back')">قص يدوي</button>
-  <button class="gray" onclick="resetSide('back')">إعادة الأصل</button>
- </div>
- <p id="backStatus" class="status">لم يتم اختيار الصورة الخلفية.</p>
-</section>
-
-<section class="card">
- <h2>3 ـ تحسين الصور</h2>
- <p>اختر الوجه المراد تعديله ثم اضبط الإضاءة والتباين.</p>
- <select id="enhanceSide">
-  <option value="front">الصورة الأمامية</option>
-  <option value="back">الصورة الخلفية</option>
- </select>
- <p>الإضاءة: <span id="bVal">0</span></p>
- <input id="brightness" type="range" min="-70" max="70" value="0" style="width:100%" oninput="$('bVal').textContent=this.value">
- <p>التباين: <span id="cVal">100</span>%</p>
- <input id="contrast" type="range" min="60" max="180" value="100" style="width:100%" oninput="$('cVal').textContent=this.value">
- <div class="actions">
-  <button onclick="enhance()">تطبيق التحسين</button>
-  <button class="gray" onclick="autoDocEnhance()">تحسين مستند تلقائي (تبييض)</button>
-  <button class="gray" onclick="resetEnhance()">إلغاء التحسين</button>
- </div>
-</section>
-
-<section class="card">
- <h2>4 ـ إعداد حفظ PDF</h2>
- <p>حدد طريقة ترتيب الوجه الأمامي والخلفي في الملف.</p>
-
- <label class="choice">
-  <input type="radio" name="pdfLayout" value="one" checked>
-  <span><b>صفحة واحدة</b><br>
-  <small>الأمامية في الأعلى والخلفية تحتها مع فراغ بسيط.</small></span>
- </label>
-
- <label class="choice">
-  <input type="radio" name="pdfLayout" value="two">
-  <span><b>صفحتان</b><br>
-  <small>الأمامية في الصفحة الأولى والخلفية في الصفحة الثانية.</small></span>
- </label>
-
- <button class="green" style="width:100%;margin-top:12px" onclick="savePDF()">
-  📄 حفظ PDF
- </button>
- <p id="pdfStatus" class="status"></p>
-</section>
-
-<section class="card">
- <h2>5 ـ تنزيل الصور منفردة</h2>
- <div class="actions">
-  <button class="gray" onclick="downloadSide('front')">تنزيل الأمامية</button>
-  <button class="gray" onclick="downloadSide('back')">تنزيل الخلفية</button>
- </div>
-</section>
-
-</main>
-
-<footer>
- <a href="https://wa.me/967784327056" target="_blank" rel="noopener">
- تطوير وبرمجة ميثاق محمد
- </a>
-</footer>
-
 <script>
 const $ = id => document.getElementById(id);
 
 const sides = {
- front: { image: null, original: null, beforeCrop: null, canvas: document.createElement('canvas') },
- back:  { image: null, original: null, beforeCrop: null, canvas: document.createElement('canvas') }
+ front: { image: null, original: null, beforeCrop: null, canvas: document.createElement('canvas'), bgRemoved: false },
+ back:  { image: null, original: null, beforeCrop: null, canvas: document.createElement('canvas'), bgRemoved: false }
 };
 
 let cvReady = false;
@@ -194,7 +14,7 @@ function markCVReady() {
  if (window.cv && typeof cv.Mat === 'function' && typeof cv.imread === 'function') {
   cvReady = true;
   say('engineStatus', '✓ محرك OpenCV جاهز للعمل الآن.', '');
-  $('engineHint').textContent = 'يمكنك اختيار أو تصوير البطاقة والضغط على زر القص التلقائي.';
+  $('engineHint').textContent = 'يمكنك اختيار أو تصوير البطاقة والضغط على زر القص التلقائي أو القص اليدوي ثم إزالة الخلفية.';
  }
 }
 
@@ -279,12 +99,13 @@ function loadSide(name, file) {
    sides[name].image = c;
    sides[name].original = ctx.getImageData(0, 0, w, h);
    sides[name].beforeCrop = ctx.getImageData(0, 0, w, h);
+   sides[name].bgRemoved = false;
 
    const preview = $(name + 'Preview');
    preview.src = c.toDataURL('image/jpeg', 0.94);
    preview.hidden = false;
    $(name + 'Crop').disabled = false;
-   say(name + 'Status', '✓ تم تحميل الصورة (' + w + '×' + h + '). اضغط "قص تلقائياً".', '');
+   say(name + 'Status', '✓ تم تحميل الصورة (' + w + '×' + h + '). اضغط "قص تلقائياً" أو "قص يدوي".', '');
   };
   img.onerror = () => say(name + 'Status', 'تعذر قراءة الصورة.', 'err');
   img.src = reader.result;
@@ -313,6 +134,7 @@ function resetSide(name) {
  s.canvas.height = s.beforeCrop.height;
  s.canvas.getContext('2d', { willReadFrequently: true }).putImageData(s.beforeCrop, 0, 0);
  s.original = s.canvas.getContext('2d').getImageData(0, 0, s.canvas.width, s.canvas.height);
+ s.bgRemoved = false;
  refreshPreview(name);
  say(name + 'Status', 'تمت إعادة الصورة الأصلية.', '');
 }
@@ -320,7 +142,7 @@ function resetSide(name) {
 function refreshPreview(name) {
  const c = sides[name].canvas;
  const p = $(name + 'Preview');
- p.src = c.toDataURL('image/jpeg', 0.95);
+ p.src = c.toDataURL('image/png');
  p.hidden = false;
 }
 
@@ -329,12 +151,33 @@ function distance(a, b) {
 }
 
 function sortCorners(points) {
- const sumSorted = points.slice().sort((a, b) => (a.x + a.y) - (b.x + b.y));
- const diffSorted = points.slice().sort((a, b) => (a.y - a.x) - (b.y - b.x));
- return [sumSorted[0], diffSorted[0], sumSorted[3], diffSorted[3]];
+ const cx = points.reduce((acc, p) => acc + p.x, 0) / 4;
+ const cy = points.reduce((acc, p) => acc + p.y, 0) / 4;
+
+ const byAngle = points.slice().sort((a, b) =>
+  Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx)
+ );
+
+ let startIdx = 0;
+ let bestDist = Infinity;
+ for (let i = 0; i < 4; i++) {
+  const d = Math.hypot(byAngle[i].x, byAngle[i].y);
+  if (d < bestDist) {
+   bestDist = d;
+   startIdx = i;
+  }
+ }
+
+ const ordered = byAngle.slice(startIdx).concat(byAngle.slice(0, startIdx));
+ const cross = (ordered[1].x - ordered[0].x) * (ordered[2].y - ordered[1].y) -
+               (ordered[1].y - ordered[0].y) * (ordered[2].x - ordered[1].x);
+ if (cross < 0) {
+  return [ordered[0], ordered[3], ordered[2], ordered[1]];
+ }
+ return ordered;
 }
 
-function expandQuad(pts, padRatio = 0.025) {
+function expandQuad(pts, padRatio = 0.015) {
  const cx = pts.reduce((acc, p) => acc + p.x, 0) / 4;
  const cy = pts.reduce((acc, p) => acc + p.y, 0) / 4;
  return pts.map(p => ({
@@ -343,7 +186,6 @@ function expandQuad(pts, padRatio = 0.025) {
  }));
 }
 
-// حساب زوايا المستطيل المائل مباشرة بدون الاعتماد على cv.boxPoints
 function getMinAreaPoints(rect) {
  const cx = rect.center.x, cy = rect.center.y;
  const w = rect.size.width / 2, h = rect.size.height / 2;
@@ -364,9 +206,9 @@ function isValidQuad(pts, W, H) {
  const leftH = distance(sorted[0], sorted[3]);
  const rightH = distance(sorted[1], sorted[2]);
 
- if (Math.min(topW, botW, leftH, rightH) < Math.min(W, H) * 0.05) return false;
- if (Math.max(topW, botW) / Math.max(1, Math.min(topW, botW)) > 2.0) return false;
- if (Math.max(leftH, rightH) / Math.max(1, Math.min(leftH, rightH)) > 2.0) return false;
+ if (Math.min(topW, botW, leftH, rightH) < Math.min(W, H) * 0.08) return false;
+ if (Math.max(topW, botW) / Math.max(1, Math.min(topW, botW)) > 1.55) return false;
+ if (Math.max(leftH, rightH) / Math.max(1, Math.min(leftH, rightH)) > 1.55) return false;
  return true;
 }
 
@@ -383,13 +225,13 @@ function scan(name) {
 
  const button = $(name + 'Crop');
  button.disabled = true;
- say(name + 'Status', '🔍 جارٍ تحليل الصورة واكتشاف البطاقة...', 'warn');
+ say(name + 'Status', '🔍 جارٍ تحليل الصورة واكتشاف حواف البطاقة...', 'warn');
 
  setTimeout(() => {
   try {
    const origW = s.canvas.width;
    const origH = s.canvas.height;
-   const procMax = 800;
+   const procMax = 750;
    const procScale = Math.min(1, procMax / Math.max(origW, origH));
    const pW = Math.max(50, Math.round(origW * procScale));
    const pH = Math.max(50, Math.round(origH * procScale));
@@ -405,40 +247,37 @@ function scan(name) {
 
    const enhanced = new cv.Mat();
    if (typeof cv.CLAHE === 'function') {
-    const clahe = new cv.CLAHE(3.5, new cv.Size(8, 8));
+    const clahe = new cv.CLAHE(2.8, new cv.Size(8, 8));
     clahe.apply(gray, enhanced);
     clahe.delete();
    } else {
     cv.equalizeHist(gray, enhanced);
    }
 
-   const blurSharp = new cv.Mat();
-   cv.GaussianBlur(enhanced, blurSharp, new cv.Size(0, 0), 2.0);
-   const sharpened = new cv.Mat();
-   cv.addWeighted(enhanced, 1.9, blurSharp, -0.9, 0, sharpened);
-   blurSharp.delete();
+   const smooth = new cv.Mat();
+   cv.bilateralFilter(enhanced, smooth, 9, 80, 80);
 
    const totalArea = pW * pH;
    let candidates = [];
-   const cardRatios = [1.586, 1.414, 1.75, 1.25];
+   const cardRatios = [1.586, 1.414, 1.75];
 
-   function evaluateBinary(binaryMat, weightBoost = 1.0, minAreaFrac = 0.015) {
+   function evaluateBinary(binaryMat, weightBoost = 1.0) {
     const contours = new cv.MatVector();
     const hier = new cv.Mat();
-    cv.findContours(binaryMat, contours, hier, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);
+    cv.findContours(binaryMat, contours, hier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
 
     for (let i = 0; i < contours.size(); i++) {
      const cnt = contours.get(i);
      const area = cv.contourArea(cnt);
 
-     if (area < totalArea * minAreaFrac || area > totalArea * 0.96) {
+     if (area < totalArea * 0.03 || area > totalArea * 0.94) {
       cnt.delete();
       continue;
      }
 
      const peri = cv.arcLength(cnt, true);
      const approx = new cv.Mat();
-     cv.approxPolyDP(cnt, approx, 0.03 * peri, true);
+     cv.approxPolyDP(cnt, approx, 0.025 * peri, true);
 
      let pts = null;
      let isExactQuad = false;
@@ -452,7 +291,7 @@ function scan(name) {
      } else {
       const rect = cv.minAreaRect(cnt);
       const boxArea = rect.size.width * rect.size.height;
-      if (boxArea > 0 && (area / boxArea) > 0.58) {
+      if (boxArea > 0 && (area / boxArea) > 0.68) {
        pts = getMinAreaPoints(rect);
       }
      }
@@ -467,30 +306,28 @@ function scan(name) {
       let bestRatioScore = 0;
       for (const tr of cardRatios) {
        const err = Math.abs(Math.log(ratio / tr));
-       const rScore = Math.exp(-err * 2.4);
+       const rScore = Math.exp(-err * 2.8);
        if (rScore > bestRatioScore) bestRatioScore = rScore;
       }
 
-      if (bestRatioScore < 0.22 && area < totalArea * 0.12) {
+      if (bestRatioScore < 0.35) {
        cnt.delete();
        continue;
       }
 
       const areaRatio = area / totalArea;
-      const sizeScore = Math.pow(areaRatio, 0.42);
-      const quadBonus = isExactQuad ? 1.3 : 1.0;
-      const score = sizeScore * (0.35 + 0.65 * bestRatioScore) * quadBonus * weightBoost;
+      const sizeScore = Math.pow(areaRatio, 0.55);
+      const quadBonus = isExactQuad ? 1.35 : 1.0;
+      const score = sizeScore * bestRatioScore * quadBonus * weightBoost;
 
-      if (score > 0.06) {
-       const expanded = expandQuad(sorted, 0.02);
-       candidates.push({
-        points: expanded.map(p => ({
-         x: Math.max(0, Math.min(origW, p.x / procScale)),
-         y: Math.max(0, Math.min(origH, p.y / procScale))
-        })),
-        score
-       });
-      }
+      const expanded = expandQuad(sorted, 0.015);
+      candidates.push({
+       points: expanded.map(p => ({
+        x: Math.max(0, Math.min(origW, p.x / procScale)),
+        y: Math.max(0, Math.min(origH, p.y / procScale))
+       })),
+       score
+      });
      }
      cnt.delete();
     }
@@ -498,66 +335,35 @@ function scan(name) {
     hier.delete();
    }
 
-   const smooth = new cv.Mat();
-   cv.GaussianBlur(sharpened, smooth, new cv.Size(5, 5), 0);
+   const kClose = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(9, 9));
 
-   const kSmall = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5));
-   const kMed = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(9, 9));
-
-   for (const [t1, t2] of [[15, 55], [35, 105], [65, 165]]) {
+   for (const [t1, t2] of [[30, 90], [50, 140], [80, 190]]) {
     const edges = new cv.Mat();
     cv.Canny(smooth, edges, t1, t2);
-    cv.morphologyEx(edges, edges, cv.MORPH_CLOSE, kSmall);
-    evaluateBinary(edges, 1.2, 0.015);
+    cv.morphologyEx(edges, edges, cv.MORPH_CLOSE, kClose);
+    evaluateBinary(edges, 1.2);
     edges.delete();
    }
 
-   const grad = new cv.Mat();
-   cv.morphologyEx(smooth, grad, cv.MORPH_GRADIENT, kSmall);
-   const gradBin = new cv.Mat();
-   cv.threshold(grad, gradBin, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
-   cv.morphologyEx(gradBin, gradBin, cv.MORPH_CLOSE, kMed);
-   evaluateBinary(gradBin, 1.25, 0.015);
-   grad.delete(); gradBin.delete();
-
    const otsu = new cv.Mat();
    cv.threshold(smooth, otsu, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
-   cv.morphologyEx(otsu, otsu, cv.MORPH_CLOSE, kSmall);
-   evaluateBinary(otsu, 1.15, 0.015);
+   cv.morphologyEx(otsu, otsu, cv.MORPH_CLOSE, kClose);
+   evaluateBinary(otsu, 1.15);
 
    const otsuInv = new cv.Mat();
    cv.bitwise_not(otsu, otsuInv);
-   evaluateBinary(otsuInv, 1.1, 0.015);
+   evaluateBinary(otsuInv, 1.1);
 
-   const adapt = new cv.Mat();
-   cv.adaptiveThreshold(smooth, adapt, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 29, 8);
-   cv.morphologyEx(adapt, adapt, cv.MORPH_CLOSE, kSmall);
-   evaluateBinary(adapt, 1.0, 0.015);
-
-   src.delete(); gray.delete(); enhanced.delete(); sharpened.delete();
-   smooth.delete(); kSmall.delete(); kMed.delete(); otsu.delete(); otsuInv.delete(); adapt.delete();
+   src.delete(); gray.delete(); enhanced.delete(); smooth.delete();
+   kClose.delete(); otsu.delete(); otsuInv.delete();
 
    candidates.sort((a, b) => b.score - a.score);
 
    if (candidates.length > 0) {
     applyCrop(name, candidates[0].points);
-    say(name + 'Status', '✓ تم القص التلقائي بنجاح.', '');
+    say(name + 'Status', '✓ تم قص البطاقة تلقائياً وتصحيح استقامتها.', '');
    } else {
-    const cardRatio = 1.586;
-    let cw = origW * 0.78;
-    let ch = cw / cardRatio;
-    if (ch > origH * 0.78) {
-     ch = origH * 0.78;
-     cw = ch * cardRatio;
-    }
-    const cx = origW / 2, cy = origH / 2;
-    applyCrop(name, [
-     { x: cx - cw / 2, y: cy - ch / 2 },
-     { x: cx + cw / 2, y: cy - ch / 2 },
-     { x: cx + cw / 2, y: cy + ch / 2 },
-     { x: cx - cw / 2, y: cy + ch / 2 }
-    ]);
-    say(name + 'Status', '⚠ الحواف كانت غامضة جداً؛ تم تطبيق قص مبدئي بنسبة البطاقة — يمكنك ضبطه من "قص يدوي".', 'warn');
+    say(name + 'Status', '⚠ لم تتضح الحواف الخارجية بدقة؛ استخدم "قص يدوي" لتحديد الزوايا الأربع.', 'warn');
    }
   } catch (err) {
    console.error('Scan error:', err);
@@ -586,9 +392,67 @@ function applyCrop(name, points) {
  cv.imshow(s.canvas, dst);
  s.image = s.canvas;
  s.original = s.canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, width, height);
+ s.bgRemoved = false;
  refreshPreview(name);
 
  src.delete(); from.delete(); to.delete(); matrix.delete(); dst.delete();
+}
+
+/* إزالة الخلفية وإظهار البطاقة فقط (تعزل أي بقايا خلفية حول البطاقة بعد القص) */
+function removeCardBackground(name) {
+ const sideKey = name || $('enhanceSide').value;
+ const s = sides[sideKey];
+ if (!s || !s.image) return say(sideKey + 'Status', 'اختر صورة أولاً.', 'err');
+
+ const c = s.canvas;
+ const w = c.width, h = c.height;
+ const ctx = c.getContext('2d', { willReadFrequently: true });
+ const imgData = ctx.getImageData(0, 0, w, h);
+ const px = imgData.data;
+
+ // استنتاج لون الخلفية من حواف الصورة الخارجية
+ const edgeSamples = [];
+ const stepX = Math.max(1, Math.floor(w / 40));
+ const stepY = Math.max(1, Math.floor(h / 40));
+ for (let x = 0; x < w; x += stepX) {
+  for (const y of [0, 1, h - 2, h - 1]) {
+   const idx = (y * w + x) * 4;
+   edgeSamples.push([px[idx], px[idx + 1], px[idx + 2]]);
+  }
+ }
+ for (let y = 0; y < h; y += stepY) {
+  for (const x of [0, 1, w - 2, w - 1]) {
+   const idx = (y * w + x) * 4;
+   edgeSamples.push([px[idx], px[idx + 1], px[idx + 2]]);
+  }
+ }
+
+ const avgBg = edgeSamples.reduce((acc, rgb) => [acc[0] + rgb[0], acc[1] + rgb[1], acc[2] + rgb[2]], [0, 0, 0])
+  .map(v => v / Math.max(1, edgeSamples.length));
+
+ // إنشاء قناع يحدد البطاقة (الإطار الداخلي مع استبعاد البكسلات المشابهة لخلفية الحواف على الأطراف)
+ const padX = Math.round(w * 0.02);
+ const padY = Math.round(h * 0.02);
+ const colorThreshold = 34;
+
+ for (let y = 0; y < h; y++) {
+  for (let x = 0; x < w; x++) {
+   const idx = (y * w + x) * 4;
+   const r = px[idx], g = px[idx + 1], b = px[idx + 2];
+   const distBg = Math.hypot(r - avgBg[0], g - avgBg[1], b - avgBg[2]);
+
+   const nearBorder = x < padX || x >= w - padX || y < padY || y >= h - padY;
+   if (nearBorder && distBg < colorThreshold) {
+    // جعل الخلفية المحيطة شفافة لإظهار البطاقة فقط
+    px[idx + 3] = 0;
+   }
+  }
+ }
+
+ ctx.putImageData(imgData, 0, 0);
+ s.bgRemoved = true;
+ refreshPreview(sideKey);
+ say(sideKey + 'Status', '✓ تم عزل البطاقة وإزالة الخلفية المحيطة بها.', '');
 }
 
 function manual(name) {
@@ -707,10 +571,23 @@ function resetEnhance() {
  const name = $('enhanceSide').value, s = sides[name];
  if (!s.original) return;
  s.canvas.getContext('2d').putImageData(s.original, 0, 0);
+ s.bgRemoved = false;
  refreshPreview(name);
  $('brightness').value = 0; $('bVal').textContent = '0';
  $('contrast').value = 100; $('cVal').textContent = '100';
  say(name + 'Status', 'تم إلغاء التحسينات.', '');
+}
+
+// تحويل الكانفاس إلى صورة ب خلفية بيضاء عند حفظ PDF لظهور البطاقة نظيفة
+function canvasForPDF(canvas) {
+ const out = document.createElement('canvas');
+ out.width = canvas.width;
+ out.height = canvas.height;
+ const ctx = out.getContext('2d');
+ ctx.fillStyle = '#ffffff';
+ ctx.fillRect(0, 0, out.width, out.height);
+ ctx.drawImage(canvas, 0, 0);
+ return out.toDataURL('image/jpeg', 0.96);
 }
 
 function savePDF() {
@@ -735,7 +612,7 @@ function savePDF() {
    availableH / canvas.height
   );
   const w = canvas.width * ratio, h = canvas.height * ratio;
-  pdf.addImage(canvas.toDataURL('image/jpeg', 0.96), 'JPEG',
+  pdf.addImage(canvasForPDF(canvas), 'JPEG',
    (pageW - w) / 2, yTop, w, h, '', 'FAST');
  }
 
@@ -765,11 +642,10 @@ function downloadSide(name) {
  const s = sides[name];
  if (!s.image) return say(name + 'Status', 'لا توجد صورة للتنزيل.', 'err');
  const a = document.createElement('a');
- a.href = s.canvas.toDataURL('image/jpeg', 0.96);
- a.download = 'METHAQ-' + name + '.jpg';
+ const isPng = s.bgRemoved;
+ a.href = s.canvas.toDataURL(isPng ? 'image/png' : 'image/jpeg', 0.96);
+ a.download = 'METHAQ-' + name + (isPng ? '.png' : '.jpg');
  a.click();
  say(name + 'Status', '✓ تم تنزيل الصورة.', '');
 }
 </script>
-</body>
-</html>
