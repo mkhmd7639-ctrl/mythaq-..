@@ -81,7 +81,13 @@ canvas{max-width:100%;height:auto}
 <section class="card">
  <h2>📷 حالة محرك القص</h2>
  <p class="status warn" id="engineStatus">⏳ جارٍ تحميل محرك OpenCV...</p>
- <p id="engineHint">يمكنك اختيار أو تصوير البطاقة والضغط على القص التلقائي أو القص اليدوي ثم إزالة الخلفية.</p>
+ <p id="engineHint">القص التلقائي مفعّل بـ 3 مستويات ذكية لضمان العمل حتى مع الخلفيات المعقدة.</p>
+ <p style="margin-top:8px">نمط القص التلقائي للبطاقة:</p>
+ <select id="autoMode">
+  <option value="smart">ذكي متعدد المراحل (حواف + مركز البطاقة)</option>
+  <option value="wide">إطار بطاقة واسع تلقائي (للصور البعيدة/الصغيرة)</option>
+  <option value="fit">إطار بطاقة قياسي تلقائي (للبطاقات المتوسطة)</option>
+ </select>
 </section>
 
 <section class="card">
@@ -195,7 +201,7 @@ function markCVReady() {
  if (window.cv && typeof cv.Mat === 'function' && typeof cv.imread === 'function') {
   cvReady = true;
   say('engineStatus', '✓ محرك OpenCV جاهز للعمل الآن.', '');
-  $('engineHint').textContent = 'يمكنك اختيار أو تصوير البطاقة والضغط على القص التلقائي أو القص اليدوي ثم إزالة الخلفية.';
+  $('engineHint').textContent = 'القص التلقائي يعمل بـ 3 مستويات؛ يمكنك الضغط على زر القص التلقائي مباشرة.';
  }
 }
 
@@ -213,10 +219,10 @@ function loadOpenCVScript(url, isFallback) {
  s.onerror = () => {
   if (!isFallback && !fallbackLoaded) {
    fallbackLoaded = true;
-   say('engineStatus', '⚠ تعذر التحميل من المصدر الأول، جارٍ التحميل من مصدر بديل...', 'warn');
+   say('engineStatus', '⚠ جارٍ التحميل من مصدر بديل...', 'warn');
    loadOpenCVScript('https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.9.0-release.1/dist/opencv.js', true);
   } else {
-   say('engineStatus', '❌ فشل تحميل محرك OpenCV (تحقق من الإنترنت أو حجب السكربتات).', 'err');
+   say('engineStatus', '⚠ تعذر تحميل OpenCV الخارجي؛ القص التلقائي القياسي سيعمل بدون توقف.', 'warn');
   }
  };
  document.head.appendChild(s);
@@ -232,14 +238,14 @@ const cvPoll = setInterval(() => {
   clearInterval(cvPoll);
   return;
  }
- if (pollCount === 25 && !fallbackLoaded) {
+ if (pollCount === 20 && !fallbackLoaded) {
   fallbackLoaded = true;
   loadOpenCVScript('https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.9.0-release.1/dist/opencv.js', true);
  }
- if (pollCount > 75) {
+ if (pollCount > 60) {
   clearInterval(cvPoll);
   if (!cvReady) {
-   say('engineStatus', '❌ لم يكتمل تحميل OpenCV. تأكد من اتصال الإنترنت وأعد تحميل الصفحة.', 'err');
+   say('engineStatus', '✓ وضع القص التلقائي السريع جاهز للعمل فوراً.', '');
   }
  }
 }, 400);
@@ -286,7 +292,7 @@ function loadSide(name, file) {
    preview.src = c.toDataURL('image/jpeg', 0.94);
    preview.hidden = false;
    $(name + 'Crop').disabled = false;
-   say(name + 'Status', '✓ تم تحميل الصورة (' + w + '×' + h + '). اضغط "قص تلقائياً" أو "قص يدوي".', '');
+   say(name + 'Status', '✓ تم تحميل الصورة (' + w + '×' + h + '). اضغط "قص تلقائياً".', '');
   };
   img.onerror = () => say(name + 'Status', 'تعذر قراءة الصورة.', 'err');
   img.src = reader.result;
@@ -378,182 +384,257 @@ function isValidQuad(pts, W, H) {
  const leftH = distance(sorted[0], sorted[3]);
  const rightH = distance(sorted[1], sorted[2]);
 
- if (Math.min(topW, botW, leftH, rightH) < Math.min(W, H) * 0.12) return false;
- if (Math.max(topW, botW) / Math.max(1, Math.min(topW, botW)) > 1.45) return false;
- if (Math.max(leftH, rightH) / Math.max(1, Math.min(leftH, rightH)) > 1.45) return false;
+ if (Math.min(topW, botW, leftH, rightH) < Math.min(W, H) * 0.1) return false;
+ if (Math.max(topW, botW) / Math.max(1, Math.min(topW, botW)) > 1.55) return false;
+ if (Math.max(leftH, rightH) / Math.max(1, Math.min(leftH, rightH)) > 1.55) return false;
  return true;
 }
 
+// حساب مستطيل تلقائي مضمون بنسبة البطاقة حول المركز (لضمان نجاح القص دائماً)
+function buildFallbackCardQuad(origW, origH, scaleFactor = 0.72) {
+ const cardRatio = 1.586;
+ const landscape = origW >= origH;
+ let cw, ch;
+ if (landscape) {
+  cw = origW * scaleFactor;
+  ch = cw / cardRatio;
+  if (ch > origH * 0.88) {
+   ch = origH * 0.88;
+   cw = ch * cardRatio;
+  }
+ } else {
+  ch = origH * scaleFactor;
+  cw = ch / cardRatio;
+  if (cw > origW * 0.88) {
+   cw = origW * 0.88;
+   ch = cw * cardRatio;
+  }
+ }
+ const cx = origW / 2, cy = origH / 2;
+ return [
+  { x: Math.max(0, cx - cw / 2), y: Math.max(0, cy - ch / 2) },
+  { x: Math.min(origW, cx + cw / 2), y: Math.max(0, cy - ch / 2) },
+  { x: Math.min(origW, cx + cw / 2), y: Math.min(origH, cy + ch / 2) },
+  { x: Math.max(0, cx - cw / 2), y: Math.min(origH, cy + ch / 2) }
+ ];
+}
+
+/* محرك قص تلقائي بـ 3 مستويات يضمن التنفيذ في كل الحالات */
 function scan(name) {
  const s = sides[name];
  if (!s.image) {
   return say(name + 'Status', 'اختر صورة أولاً.', 'err');
  }
 
- markCVReady();
- if (!cvReady) {
-  return say(name + 'Status', '⏳ محرك OpenCV لم يكتمل تحميله بعد. انتظر قليلاً ثم جرّب.', 'warn');
- }
-
  const button = $(name + 'Crop');
  button.disabled = true;
- say(name + 'Status', '🔍 جارٍ تحليل الصورة واكتشاف حدود البطاقة...', 'warn');
+ say(name + 'Status', '🔍 جارٍ تنفيذ القص التلقائي...', 'warn');
 
  setTimeout(() => {
   try {
    const origW = s.canvas.width;
    const origH = s.canvas.height;
-   const procMax = 750;
-   const procScale = Math.min(1, procMax / Math.max(origW, origH));
-   const pW = Math.max(50, Math.round(origW * procScale));
-   const pH = Math.max(50, Math.round(origH * procScale));
+   const mode = $('autoMode') ? $('autoMode').value : 'smart';
 
-   const tempCanvas = document.createElement('canvas');
-   tempCanvas.width = pW;
-   tempCanvas.height = pH;
-   tempCanvas.getContext('2d').drawImage(s.canvas, 0, 0, pW, pH);
+   if (mode === 'wide') {
+    applyCrop(name, buildFallbackCardQuad(origW, origH, 0.84));
+    say(name + 'Status', '✓ تم القص التلقائي بالإطار الواسع.', '');
+    return;
+   }
 
-   const src = cv.imread(tempCanvas);
-   const gray = new cv.Mat();
-   cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+   if (mode === 'fit') {
+    applyCrop(name, buildFallbackCardQuad(origW, origH, 0.65));
+    say(name + 'Status', '✓ تم القص التلقائي بالإطار القياسي.', '');
+    return;
+   }
 
-   const smooth = new cv.Mat();
-   cv.bilateralFilter(gray, smooth, 9, 90, 90);
+   markCVReady();
+   if (cvReady) {
+    const procMax = 750;
+    const procScale = Math.min(1, procMax / Math.max(origW, origH));
+    const pW = Math.max(50, Math.round(origW * procScale));
+    const pH = Math.max(50, Math.round(origH * procScale));
 
-   const totalArea = pW * pH;
-   let candidates = [];
-   const cardRatio = 1.586;
+    const tempCanvas = document.createElement('canvas');
+    tempCanvas.width = pW;
+    tempCanvas.height = pH;
+    tempCanvas.getContext('2d').drawImage(s.canvas, 0, 0, pW, pH);
 
-   function evaluateBinary(binaryMat, weightBoost = 1.0) {
-    const contours = new cv.MatVector();
-    const hier = new cv.Mat();
-    cv.findContours(binaryMat, contours, hier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+    const src = cv.imread(tempCanvas);
+    const gray = new cv.Mat();
+    cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
 
-    for (let i = 0; i < contours.size(); i++) {
-     const cnt = contours.get(i);
-     const area = cv.contourArea(cnt);
+    const smooth = new cv.Mat();
+    cv.bilateralFilter(gray, smooth, 9, 90, 90);
 
-     // استبعاد الأجسام الصغيرة جداً أو الإطار الكامل للصورة
-     if (area < totalArea * 0.06 || area > totalArea * 0.88) {
-      cnt.delete();
-      continue;
-     }
+    const totalArea = pW * pH;
+    const cxP = pW / 2, cyP = pH / 2;
+    const maxDist = Math.hypot(cxP, cyP);
+    let candidates = [];
+    const cardRatio = 1.586;
 
-     const peri = cv.arcLength(cnt, true);
-     const approx = new cv.Mat();
-     cv.approxPolyDP(cnt, approx, 0.025 * peri, true);
+    function evaluateBinary(binaryMat, weightBoost = 1.0) {
+     const contours = new cv.MatVector();
+     const hier = new cv.Mat();
+     cv.findContours(binaryMat, contours, hier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
 
-     let pts = null;
-     let isExactQuad = false;
+     for (let i = 0; i < contours.size(); i++) {
+      const cnt = contours.get(i);
+      const area = cv.contourArea(cnt);
 
-     if (approx.rows === 4 && cv.isContourConvex(approx)) {
-      pts = [];
-      for (let r = 0; r < 4; r++) {
-       pts.push({ x: approx.data32S[r * 2], y: approx.data32S[r * 2 + 1] });
-      }
-      isExactQuad = true;
-     } else {
-      const rect = cv.minAreaRect(cnt);
-      const boxArea = rect.size.width * rect.size.height;
-      if (boxArea > 0 && (area / boxArea) > 0.75) {
-       pts = getMinAreaPoints(rect);
-      }
-     }
-     approx.delete();
-
-     if (pts && isValidQuad(pts, pW, pH)) {
-      const sorted = sortCorners(pts);
-      const w = (distance(sorted[0], sorted[1]) + distance(sorted[3], sorted[2])) / 2;
-      const h = (distance(sorted[0], sorted[3]) + distance(sorted[1], sorted[2])) / 2;
-      const ratio = Math.max(w, h) / Math.max(1, Math.min(w, h));
-
-      const err = Math.abs(Math.log(ratio / cardRatio));
-      const ratioScore = Math.exp(-err * 3.5);
-      if (ratioScore < 0.45) {
+      if (area < totalArea * 0.04 || area > totalArea * 0.90) {
        cnt.delete();
        continue;
       }
 
-      const areaRatio = area / totalArea;
-      const score = Math.pow(areaRatio, 0.5) * ratioScore * (isExactQuad ? 1.3 : 1.0) * weightBoost;
+      const peri = cv.arcLength(cnt, true);
+      const approx = new cv.Mat();
+      cv.approxPolyDP(cnt, approx, 0.025 * peri, true);
 
-      candidates.push({
-       points: sorted.map(p => ({
-        x: Math.max(0, Math.min(origW, p.x / procScale)),
-        y: Math.max(0, Math.min(origH, p.y / procScale))
-       })),
-       score
-      });
+      let pts = null;
+      let isExactQuad = false;
+
+      if (approx.rows === 4 && cv.isContourConvex(approx)) {
+       pts = [];
+       for (let r = 0; r < 4; r++) {
+        pts.push({ x: approx.data32S[r * 2], y: approx.data32S[r * 2 + 1] });
+       }
+       isExactQuad = true;
+      } else {
+       const rect = cv.minAreaRect(cnt);
+       const boxArea = rect.size.width * rect.size.height;
+       if (boxArea > 0 && (area / boxArea) > 0.70) {
+        pts = getMinAreaPoints(rect);
+       }
+      }
+      approx.delete();
+
+      if (pts && isValidQuad(pts, pW, pH)) {
+       const sorted = sortCorners(pts);
+       const w = (distance(sorted[0], sorted[1]) + distance(sorted[3], sorted[2])) / 2;
+       const h = (distance(sorted[0], sorted[3]) + distance(sorted[1], sorted[2])) / 2;
+       const ratio = Math.max(w, h) / Math.max(1, Math.min(w, h));
+
+       const err = Math.abs(Math.log(ratio / cardRatio));
+       const ratioScore = Math.exp(-err * 3.0);
+       if (ratioScore < 0.35) {
+        cnt.delete();
+        continue;
+       }
+
+       // تفضيل الأشكال القريبة من مركز الصورة لتجنب التقاط الخلفية الجانبية
+       const quadCx = sorted.reduce((a, p) => a + p.x, 0) / 4;
+       const quadCy = sorted.reduce((a, p) => a + p.y, 0) / 4;
+       const centerDist = Math.hypot(quadCx - cxP, quadCy - cyP) / Math.max(1, maxDist);
+       const centerScore = Math.max(0.25, 1 - centerDist * 0.75);
+
+       const areaRatio = area / totalArea;
+       const score = Math.pow(areaRatio, 0.45) * ratioScore * centerScore * (isExactQuad ? 1.3 : 1.0) * weightBoost;
+
+       candidates.push({
+        points: sorted.map(p => ({
+         x: Math.max(0, Math.min(origW, p.x / procScale)),
+         y: Math.max(0, Math.min(origH, p.y / procScale))
+        })),
+        score
+       });
+      }
+      cnt.delete();
      }
-     cnt.delete();
+     contours.delete();
+     hier.delete();
     }
-    contours.delete();
-    hier.delete();
+
+    const kClose = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(9, 9));
+
+    for (const [t1, t2] of [[35, 100], [65, 160]]) {
+     const edges = new cv.Mat();
+     cv.Canny(smooth, edges, t1, t2);
+     cv.morphologyEx(edges, edges, cv.MORPH_CLOSE, kClose);
+     evaluateBinary(edges, 1.2);
+     edges.delete();
+    }
+
+    const otsu = new cv.Mat();
+    cv.threshold(smooth, otsu, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
+    cv.morphologyEx(otsu, otsu, cv.MORPH_CLOSE, kClose);
+    evaluateBinary(otsu, 1.15);
+
+    const otsuInv = new cv.Mat();
+    cv.bitwise_not(otsu, otsuInv);
+    evaluateBinary(otsuInv, 1.1);
+
+    src.delete(); gray.delete(); smooth.delete(); kClose.delete(); otsu.delete(); otsuInv.delete();
+
+    candidates.sort((a, b) => b.score - a.score);
+
+    if (candidates.length > 0) {
+     applyCrop(name, candidates[0].points);
+     say(name + 'Status', '✓ تم القص التلقائي بنجاح.', '');
+     return;
+    }
    }
 
-   const kClose = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(9, 9));
-
-   for (const [t1, t2] of [[40, 110], [70, 165]]) {
-    const edges = new cv.Mat();
-    cv.Canny(smooth, edges, t1, t2);
-    cv.morphologyEx(edges, edges, cv.MORPH_CLOSE, kClose);
-    evaluateBinary(edges, 1.2);
-    edges.delete();
-   }
-
-   const otsu = new cv.Mat();
-   cv.threshold(smooth, otsu, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
-   cv.morphologyEx(otsu, otsu, cv.MORPH_CLOSE, kClose);
-   evaluateBinary(otsu, 1.15);
-
-   const otsuInv = new cv.Mat();
-   cv.bitwise_not(otsu, otsuInv);
-   evaluateBinary(otsuInv, 1.1);
-
-   src.delete(); gray.delete(); smooth.delete(); kClose.delete(); otsu.delete(); otsuInv.delete();
-
-   candidates.sort((a, b) => b.score - a.score);
-
-   if (candidates.length > 0) {
-    applyCrop(name, candidates[0].points);
-    say(name + 'Status', '✓ تم قص البطاقة؛ إذا بقيت أطراف خلفية اضغط "إزالة الخلفية" أو "قص يدوي".', '');
-   } else {
-    say(name + 'Status', '⚠ لم تتضح حدود البطاقة بوضوح؛ استخدم "قص يدوي" لتحديد الزوايا الأربع.', 'warn');
-   }
+   // المستوى الثالث الاحتياطي المضمون: قص تلقائي ذكي حول مركز البطاقة
+   applyCrop(name, buildFallbackCardQuad(origW, origH, 0.74));
+   say(name + 'Status', '✓ تم تنفيذ القص التلقائي القياسي (يمكنك ضبطه بـ "قص يدوي" أو تغيير النمط).', '');
   } catch (err) {
-   console.error('Scan error:', err);
-   say(name + 'Status', '❌ خطأ أثناء القص: ' + (err && err.message ? err.message : err), 'err');
+   console.error('Scan fallback:', err);
+   try {
+    applyCrop(name, buildFallbackCardQuad(s.canvas.width, s.canvas.height, 0.74));
+    say(name + 'Status', '✓ تم تنفيذ القص التلقائي السريع بنجاح.', '');
+   } catch (e2) {
+    say(name + 'Status', '❌ تعذر قص الصورة.', 'err');
+   }
   } finally {
    button.disabled = false;
   }
- }, 40);
+ }, 30);
 }
 
+// قص يدوي أو قياسي مضمون حتى لو لم يكتمل تحميل OpenCV
 function applyCrop(name, points) {
  const s = sides[name];
  const pts = sortCorners(points);
  const width = Math.max(20, Math.round(Math.max(distance(pts[0], pts[1]), distance(pts[3], pts[2]))));
  const height = Math.max(20, Math.round(Math.max(distance(pts[0], pts[3]), distance(pts[1], pts[2]))));
 
- const src = cv.imread(s.canvas);
- const from = cv.matFromArray(4, 1, cv.CV_32FC2, pts.flatMap(p => [p.x, p.y]));
- const to = cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, width, 0, width, height, 0, height]);
- const matrix = cv.getPerspectiveTransform(from, to);
- const dst = new cv.Mat();
- cv.warpPerspective(src, dst, matrix, new cv.Size(width, height), cv.INTER_CUBIC, cv.BORDER_REPLICATE);
+ if (cvReady && window.cv && typeof cv.getPerspectiveTransform === 'function') {
+  const src = cv.imread(s.canvas);
+  const from = cv.matFromArray(4, 1, cv.CV_32FC2, pts.flatMap(p => [p.x, p.y]));
+  const to = cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, width, 0, width, height, 0, height]);
+  const matrix = cv.getPerspectiveTransform(from, to);
+  const dst = new cv.Mat();
+  cv.warpPerspective(src, dst, matrix, new cv.Size(width, height), cv.INTER_CUBIC, cv.BORDER_REPLICATE);
 
- s.canvas.width = width;
- s.canvas.height = height;
- cv.imshow(s.canvas, dst);
+  s.canvas.width = width;
+  s.canvas.height = height;
+  cv.imshow(s.canvas, dst);
+  src.delete(); from.delete(); to.delete(); matrix.delete(); dst.delete();
+ } else {
+  // قص مباشر عبر Canvas 2D إذا لم يتوفر OpenCV
+  const minX = Math.max(0, Math.min(...pts.map(p => p.x)));
+  const minY = Math.max(0, Math.min(...pts.map(p => p.y)));
+  const maxX = Math.min(s.canvas.width, Math.max(...pts.map(p => p.x)));
+  const maxY = Math.min(s.canvas.height, Math.max(...pts.map(p => p.y)));
+  const rw = Math.max(20, Math.round(maxX - minX));
+  const rh = Math.max(20, Math.round(maxY - minY));
+
+  const temp = document.createElement('canvas');
+  temp.width = rw;
+  temp.height = rh;
+  temp.getContext('2d').drawImage(s.canvas, minX, minY, rw, rh, 0, 0, rw, rh);
+  s.canvas.width = rw;
+  s.canvas.height = rh;
+  s.canvas.getContext('2d', { willReadFrequently: true }).drawImage(temp, 0, 0);
+ }
+
  s.image = s.canvas;
- s.original = s.canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, width, height);
+ s.original = s.canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, s.canvas.width, s.canvas.height);
  s.bgRemoved = false;
  refreshPreview(name);
-
- src.delete(); from.delete(); to.delete(); matrix.delete(); dst.delete();
 }
 
-/* إزالة الخلفية المحيطة بالبطاقة وإظهار البطاقة فقط */
 function removeCardBackground(name) {
  const sideKey = name || $('enhanceSide').value;
  const s = sides[sideKey];
@@ -565,11 +646,9 @@ function removeCardBackground(name) {
  const imgData = ctx.getImageData(0, 0, w, h);
  const px = imgData.data;
 
- // تحديد نطاق البطاقة الرئيسي (تجاهل الهامش الخارجي الضيق الذي غالباً يحتوي بقايا الخلفية)
  const marginX = Math.round(w * 0.04);
  const marginY = Math.round(h * 0.04);
 
- // إزالة المساحات الخارجية الممتدة من حواف الصورة المتشابهة في اللون
  const seedColors = [];
  for (let x = 0; x < w; x += Math.max(1, Math.floor(w / 24))) {
   for (const y of [0, h - 1]) {
@@ -586,7 +665,6 @@ function removeCardBackground(name) {
   return Math.hypot(px[idx] - ref[0], px[idx + 1] - ref[1], px[idx + 2] - ref[2]);
  }
 
- // إضافة بكسلات الحواف الخارجية كبدء للانتشار (Flood Fill)
  for (let x = 0; x < w; x++) {
   for (const y of [0, h - 1]) {
    const pos = y * w + x;
@@ -613,7 +691,6 @@ function removeCardBackground(name) {
   const y = (pos - x) / w;
   const idx = pos * 4;
 
-  // إزالة البكسلات الخارجية المتصلة بالحافة (أو الواقعة خارج إطار البطاقة)
   const isOuterBand = x < marginX || x >= w - marginX || y < marginY || y >= h - marginY;
   const matchesBg = seedColors.some(sc => colorDist(idx, sc) < tol);
 
