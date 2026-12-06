@@ -6,344 +6,496 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>METHAQ SMART SCANNER</title>
 
-<script src="https://docs.opencv.org/4.x/opencv.js" async></script>
+<script async src="https://docs.opencv.org/4.x/opencv.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 
 <style>
 :root{
- --bg:#101827;--panel:#1c2940;--text:#fff;
- --accent:#7c5cff;--muted:#aab6cc;--border:#34435d;
+  color-scheme:dark;
+  --bg:#101827;--panel:#1b2940;--text:#f5f7fb;
+  --muted:#aab6ca;--border:#35445c;--accent:#647eea;
+}
+body.light{
+  color-scheme:light;
+  --bg:#f1f4f9;--panel:#fff;--text:#172033;
+  --muted:#657087;--border:#dce2ed;--accent:#365edb;
 }
 *{box-sizing:border-box}
 body{
- margin:0;background:var(--bg);color:var(--text);
- font-family:Tahoma,Arial,sans-serif;transition:.3s;
+  margin:0;background:var(--bg);color:var(--text);
+  font-family:Tahoma,Arial,sans-serif;transition:background .2s,color .2s;
 }
 header{
- padding:17px;background:var(--panel);
- display:flex;align-items:center;justify-content:space-between;
- gap:10px;position:sticky;top:0;z-index:5;
- border-bottom:1px solid var(--border);
+  position:sticky;top:0;z-index:5;background:var(--panel);
+  border-bottom:1px solid var(--border);padding:14px;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
 }
-h1{font-size:19px;margin:0}
-button,.upload{
- background:var(--accent);color:white;border:0;
- padding:12px 15px;border-radius:12px;
- font-weight:bold;cursor:pointer;font-size:14px;
-}
-button:disabled{opacity:.5}
-.container{max-width:850px;margin:auto;padding:15px}
+h1{font-size:17px;margin:0}
+main{max-width:850px;margin:auto;padding:14px}
 .card{
- background:var(--panel);padding:17px;border-radius:17px;
- margin:15px 0;border:1px solid var(--border);
+  background:var(--panel);border:1px solid var(--border);
+  border-radius:17px;padding:16px;margin:14px 0;
 }
-h2{font-size:17px;margin:0 0 15px}
-p{color:var(--muted);font-size:13px;line-height:1.8}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+h2{font-size:17px;margin:0 0 12px}
+p,.hint{color:var(--muted);font-size:13px;line-height:1.8}
+button,.upload,select{
+  border:0;border-radius:11px;padding:12px 14px;
+  background:var(--accent);color:white;font-weight:bold;
+  font-size:14px;cursor:pointer;
+}
+button:disabled{opacity:.5;cursor:wait}
+.secondary{background:#526078}
+.green{background:#16845c}
+.upload{display:inline-block;text-align:center}
 input[type=file]{display:none}
-.preview{
- width:100%;max-height:400px;object-fit:contain;
- background:#080e18;border-radius:12px;margin-top:12px;
-}
+select{width:100%;background:var(--bg);border:1px solid var(--border)}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.secondary{background:#34435d}
-.green{background:#16885d}
-.orange{background:#b56a19}
-textarea{
- width:100%;min-height:130px;border-radius:12px;
- padding:12px;background:#0c1422;color:white;
- border:1px solid var(--border);font-size:15px;
+.stage{
+  width:100%;position:relative;margin-top:12px;
+  background:#080e18;border-radius:12px;overflow:hidden;
+  line-height:0;
 }
-input[type=range]{width:100%;accent-color:var(--accent)}
-.status{color:#8ee6bd;font-size:13px;line-height:1.8}
-footer{text-align:center;padding:25px;color:var(--muted)}
+canvas{display:block;width:100%;height:auto}
+#overlay{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#overlay polygon{fill:#38d99a22;stroke:#38d99a;stroke-width:5}
+#overlay circle{fill:#fff;stroke:#16845c;stroke-width:4;cursor:grab}
+.status{font-size:13px;color:#27b987;line-height:1.8}
+textarea{
+  width:100%;min-height:140px;padding:12px;border-radius:10px;
+  border:1px solid var(--border);background:var(--bg);
+  color:var(--text);font:15px Tahoma;
+}
+footer{text-align:center;padding:25px;color:var(--muted);font-size:13px}
 footer a{color:var(--accent);text-decoration:none;font-weight:bold}
-@media(max-width:450px){.grid{grid-template-columns:1fr}h1{font-size:15px}}
+@media(max-width:450px){h1{font-size:14px}}
 </style>
 </head>
 
 <body>
 <header>
- <h1>✦ METHAQ SCANNER</h1>
- <button onclick="changeTheme()">🎨 تغيير الألوان</button>
+  <h1>✦ METHAQ SMART SCANNER</h1>
+  <button id="themeBtn" onclick="toggleTheme()">🌙 الوضع الليلي</button>
 </header>
 
-<main class="container">
+<main>
+  <section class="card">
+    <h2>📷 إدخال المستند</h2>
+    <p>اختر صورة أو التقطها بالكاميرا. يفضّل أن تكون البطاقة كاملة وظاهرة.</p>
+    <div class="actions">
+      <label class="upload">📁 اختيار صورة
+        <input id="fileInput" type="file" accept="image/*">
+      </label>
+      <label class="upload" style="background:#16845c">📸 تصوير
+        <input id="cameraInput" type="file" accept="image/*" capture="environment">
+      </label>
+      <button class="secondary" onclick="clearImage()">مسح الصورة</button>
+    </div>
+    <p class="status" id="status">جارٍ تجهيز محرك معالجة الصور...</p>
+  </section>
 
- <div class="card">
-  <h2>📷 تصوير أو اختيار المستند</h2>
-  <p>اختر صورة من جهازك أو صوّر المستند بالكاميرا.</p>
+  <section class="card">
+    <h2>✦ اكتشاف وقص المستند</h2>
+    <label class="hint" for="kind">نوع المستند</label>
+    <select id="kind">
+      <option value="card">بطاقة شخصية أو بطاقة بنكية أو بطاقة صغيرة</option>
+      <option value="paper">ورقة أو شهادة أو صفحة كتاب</option>
+    </select>
 
-  <div class="grid">
-   <label class="upload">
-    📁 اختيار صورة
-    <input type="file" id="file" accept="image/*">
-   </label>
-   <label class="upload" style="background:#16885d">
-    📸 تصوير بالكاميرا
-    <input type="file" id="camera" accept="image/*" capture="environment">
-   </label>
-  </div>
+    <div class="stage" id="stage" hidden>
+      <canvas id="sourceCanvas"></canvas>
+      <svg id="overlay"></svg>
+    </div>
 
-  <img id="original" class="preview" hidden>
-  <div class="actions">
-   <button onclick="autoScan()">✦ اكتشاف وقص تلقائي</button>
-   <button class="secondary" onclick="resetImage()">إعادة ضبط</button>
-  </div>
-  <p class="status" id="status">جاهز لاستقبال الصورة.</p>
- </div>
+    <div class="actions">
+      <button id="autoBtn" onclick="autoDetect()" disabled>✦ اكتشاف وقص تلقائي</button>
+      <button class="secondary" onclick="applyManual()" id="manualBtn" disabled>اعتماد الزوايا اليدوية</button>
+      <button class="secondary" onclick="resetCorners()" id="resetBtn" disabled>إعادة تحديد الزوايا</button>
+    </div>
+    <p class="hint">بعد ظهور الإطار الأخضر يمكنك سحب الدوائر الأربع لتعديل حدود القص قبل اعتمادها.</p>
+  </section>
 
- <div class="card">
-  <h2>🪄 تحسين الصورة</h2>
-  <label>الإضاءة</label>
-  <input id="brightness" type="range" min="-80" max="80" value="0">
-  <label>التباين</label>
-  <input id="contrast" type="range" min="50" max="200" value="100">
-  <label>الوضوح</label>
-  <input id="sharpness" type="range" min="0" max="100" value="0">
-  <div class="actions">
-   <button onclick="enhance()">تحسين الصورة</button>
-   <button class="secondary" onclick="resetEnhance()">إعادة التحسين</button>
-  </div>
-  <canvas id="result" class="preview"></canvas>
- </div>
+  <section class="card">
+    <h2>🪄 تحسين الصورة</h2>
+    <label class="hint">الإضاءة</label>
+    <input id="brightness" type="range" min="-70" max="70" value="0" style="width:100%">
+    <label class="hint">التباين</label>
+    <input id="contrast" type="range" min="60" max="180" value="100" style="width:100%">
+    <div class="actions">
+      <button onclick="enhance()">تطبيق التحسين</button>
+      <button class="secondary" onclick="resetEnhancement()">إلغاء التحسين</button>
+    </div>
+    <canvas id="resultCanvas" style="width:100%;margin-top:12px;border-radius:10px;background:#080e18"></canvas>
+  </section>
 
- <div class="card">
-  <h2>🔎 استخراج النصوص OCR</h2>
-  <p>استخراج النصوص من الصورة بالعربية والإنجليزية. يحتاج اتصالاً بالإنترنت لتحميل بيانات اللغات أول مرة.</p>
-  <button onclick="readText()">استخراج النصوص</button>
-  <textarea id="ocrText" placeholder="سيظهر النص المستخرج هنا..."></textarea>
-  <div class="actions">
-   <button class="secondary" onclick="copyText()">نسخ النص</button>
-  </div>
- </div>
+  <section class="card">
+    <h2>🔎 استخراج النصوص</h2>
+    <p>يتطلب اتصالاً بالإنترنت لتنزيل محرك اللغة وبيانات العربية والإنجليزية.</p>
+    <button id="ocrBtn" onclick="extractText()">استخراج النصوص العربية والإنجليزية</button>
+    <textarea id="ocrResult" placeholder="سيظهر النص المستخرج هنا..."></textarea>
+    <div class="actions">
+      <button class="secondary" onclick="copyOCR()">نسخ النص</button>
+    </div>
+  </section>
 
- <div class="card">
-  <h2>📄 إنشاء ملف PDF</h2>
-  <p>يمكنك حفظ الصورة المعالجة في ملف PDF.</p>
-  <button class="green" onclick="makePDF()">إنشاء PDF وتنزيله</button>
- </div>
-
+  <section class="card">
+    <h2>📄 حفظ PDF</h2>
+    <p>يحفظ الصورة الحالية المعالجة داخل ملف PDF.</p>
+    <button class="green" onclick="savePDF()">إنشاء وتنزيل PDF</button>
+    <div class="actions">
+      <button class="secondary" onclick="downloadImage()">تنزيل الصورة</button>
+    </div>
+  </section>
 </main>
 
 <footer>
- <a href="https://wa.me/967784327056" target="_blank">
- تطوير وبرمجة ميثاق محمد
- </a>
+  <a href="https://wa.me/967784327056" target="_blank" rel="noopener">
+    تطوير وبرمجة ميثاق محمد
+  </a>
 </footer>
 
 <script>
-let currentImage=null;
-let originalData=null;
-let themes=[
- ['#101827','#1c2940','#7c5cff'],
- ['#102a27','#19433b','#16b88a'],
- ['#25172e','#392449','#d16bff'],
- ['#292117','#443421','#e5a13b'],
- ['#172638','#243c59','#36a9dc'],
- ['#f0f3f9','#ffffff','#365edb']
-];
-let themeIndex=0;
+let cvReady=false;
+let image=null;
+let corners=[];
+let dragging=-1;
+let currentCanvas=null;
+let originalResult=null;
+let ocrWorker=null;
 
-function changeTheme(){
- themeIndex=(themeIndex+1)%themes.length;
- let t=themes[themeIndex];
- document.documentElement.style.setProperty('--bg',t[0]);
- document.documentElement.style.setProperty('--panel',t[1]);
- document.documentElement.style.setProperty('--accent',t[2]);
- document.documentElement.style.setProperty('--text',themeIndex===5?'#172033':'#fff');
- document.documentElement.style.setProperty('--muted',themeIndex===5?'#566176':'#aab6cc');
- document.documentElement.style.setProperty('--border',themeIndex===5?'#d4dbea':'#34435d');
+const $=id=>document.getElementById(id);
+const sourceCanvas=$('sourceCanvas');
+const sourceCtx=sourceCanvas.getContext('2d',{willReadFrequently:true});
+const resultCanvas=$('resultCanvas');
+const resultCtx=resultCanvas.getContext('2d');
+
+function say(text){$('status').textContent=text;}
+
+function toggleTheme(){
+  document.body.classList.toggle('light');
+  const light=document.body.classList.contains('light');
+  $('themeBtn').textContent=light?'🌙 الوضع الليلي':'☀️ الوضع النهاري';
 }
 
-function message(s){
- document.getElementById('status').textContent=s;
+function setButtons(enabled){
+  ['autoBtn','manualBtn','resetBtn'].forEach(id=>$(id).disabled=!enabled);
 }
 
-function loadFile(file){
- if(!file)return;
- let reader=new FileReader();
- reader.onload=e=>{
-  let img=new Image();
-  img.onload=()=>{
-   currentImage=img;
-   originalData=img;
-   let el=document.getElementById('original');
-   el.src=e.target.result;
-   el.hidden=false;
-   drawOriginal();
-   message('تم تحميل الصورة بنجاح.');
+function loadImage(file){
+  if(!file)return;
+  if(!file.type.startsWith('image/')){say('الملف المختار ليس صورة.');return;}
+  const reader=new FileReader();
+  reader.onload=()=>{
+    const img=new Image();
+    img.onload=()=>{
+      image=img;
+      const max=2400;
+      const scale=Math.min(1,max/img.width,max/img.height);
+      sourceCanvas.width=Math.round(img.width*scale);
+      sourceCanvas.height=Math.round(img.height*scale);
+      sourceCtx.drawImage(img,0,0,sourceCanvas.width,sourceCanvas.height);
+      $('stage').hidden=false;
+      corners=defaultCorners();
+      drawOverlay();
+      setButtons(true);
+      renderResult();
+      say('تم تحميل الصورة. يمكنك الآن تشغيل القص التلقائي.');
+    };
+    img.onerror=()=>say('تعذّر فتح الصورة.');
+    img.src=reader.result;
   };
-  img.src=e.target.result;
- };
- reader.readAsDataURL(file);
+  reader.readAsDataURL(file);
 }
 
-document.getElementById('file').onchange=e=>loadFile(e.target.files[0]);
-document.getElementById('camera').onchange=e=>loadFile(e.target.files[0]);
+$('fileInput').addEventListener('change',e=>loadImage(e.target.files[0]));
+$('cameraInput').addEventListener('change',e=>loadImage(e.target.files[0]));
 
-function drawOriginal(){
- if(!currentImage)return;
- let c=document.getElementById('result');
- let ctx=c.getContext('2d');
- let scale=Math.min(1500/currentImage.width,1500/currentImage.height,1);
- c.width=Math.round(currentImage.width*scale);
- c.height=Math.round(currentImage.height*scale);
- ctx.drawImage(currentImage,0,0,c.width,c.height);
+function clearImage(){
+  image=null;corners=[];
+  $('stage').hidden=true;
+  sourceCanvas.width=0;sourceCanvas.height=0;
+  resultCanvas.width=0;resultCanvas.height=0;
+  setButtons(false);
+  say('تم مسح الصورة.');
 }
 
-function resetImage(){
- if(!originalData)return;
- currentImage=originalData;
- drawOriginal();
- message('تمت إعادة الصورة الأصلية.');
+function defaultCorners(){
+  const w=sourceCanvas.width,h=sourceCanvas.height,m=Math.min(w,h)*.08;
+  return [{x:m,y:m},{x:w-m,y:m},{x:w-m,y:h-m},{x:m,y:h-m}];
 }
 
-function autoScan(){
- if(!currentImage){message('اختر صورة أولاً.');return;}
- if(!window.cv || !cv.Mat){
-  message('محرك OpenCV لا يزال يُحمّل. تأكد من الإنترنت ثم حاول مجدداً.');
-  return;
- }
- try{
-  let src=cv.imread(document.getElementById('result'));
-  let gray=new cv.Mat(),blur=new cv.Mat(),edges=new cv.Mat();
-  let contours=new cv.MatVector(),hierarchy=new cv.Mat();
-  cv.cvtColor(src,gray,cv.COLOR_RGBA2GRAY);
-  cv.GaussianBlur(gray,blur,new cv.Size(5,5),0);
-  cv.Canny(blur,edges,45,130);
-  cv.findContours(edges,contours,hierarchy,cv.RETR_LIST,cv.CHAIN_APPROX_SIMPLE);
+function drawOverlay(){
+  const svg=$('overlay');
+  const w=sourceCanvas.width,h=sourceCanvas.height;
+  svg.setAttribute('viewBox',`0 0 ${w} ${h}`);
+  svg.innerHTML='';
+  if(!corners.length)return;
+  const ns='http://www.w3.org/2000/svg';
+  const poly=document.createElementNS(ns,'polygon');
+  poly.setAttribute('points',corners.map(p=>`${p.x},${p.y}`).join(' '));
+  svg.appendChild(poly);
+  corners.forEach((p,i)=>{
+    const c=document.createElementNS(ns,'circle');
+    c.setAttribute('cx',p.x);c.setAttribute('cy',p.y);c.setAttribute('r',Math.max(13,w/90));
+    c.dataset.index=i;
+    svg.appendChild(c);
+  });
+}
 
-  let best=null,bestArea=0;
-  for(let i=0;i<contours.size();i++){
-   let cnt=contours.get(i);
-   let peri=cv.arcLength(cnt,true);
-   let approx=new cv.Mat();
-   cv.approxPolyDP(cnt,approx,.025*peri,true);
-   let area=cv.contourArea(approx);
-   if(approx.rows===4 && area>bestArea && area>src.cols*src.rows*.002){
-    bestArea=area;
-    if(best)best.delete();
-    best=approx;
-   }else approx.delete();
-   cnt.delete();
+function pointerPosition(e){
+  const r=$('overlay').getBoundingClientRect();
+  return {
+    x:(e.clientX-r.left)*sourceCanvas.width/r.width,
+    y:(e.clientY-r.top)*sourceCanvas.height/r.height
+  };
+}
+$('overlay').addEventListener('pointerdown',e=>{
+  const p=pointerPosition(e);
+  let best=Infinity;
+  corners.forEach((c,i)=>{
+    const d=Math.hypot(c.x-p.x,c.y-p.y);
+    if(d<best){best=d;dragging=i;}
+  });
+  if(best>Math.max(35,sourceCanvas.width*.06))dragging=-1;
+  if(dragging>=0)$('overlay').setPointerCapture(e.pointerId);
+});
+$('overlay').addEventListener('pointermove',e=>{
+  if(dragging<0)return;
+  const p=pointerPosition(e);
+  corners[dragging]={
+    x:Math.max(0,Math.min(sourceCanvas.width,p.x)),
+    y:Math.max(0,Math.min(sourceCanvas.height,p.y))
+  };
+  drawOverlay();
+});
+$('overlay').addEventListener('pointerup',()=>dragging=-1);
+$('overlay').addEventListener('pointercancel',()=>dragging=-1);
+
+function resetCorners(){
+  if(!image)return;
+  corners=defaultCorners();
+  drawOverlay();
+  say('تمت إعادة إطار التحديد. اسحب الزوايا إلى أطراف المستند.');
+}
+
+function orderPoints(points){
+  const center=points.reduce((a,p)=>({x:a.x+p.x/4,y:a.y+p.y/4}),{x:0,y:0});
+  let sorted=points.slice().sort((a,b)=>
+    Math.atan2(a.y-center.y,a.x-center.x)-Math.atan2(b.y-center.y,b.x-center.x)
+  );
+  let start=0,best=Infinity;
+  sorted.forEach((p,i)=>{
+    const v=p.x+p.y;
+    if(v<best){best=v;start=i;}
+  });
+  sorted=sorted.slice(start).concat(sorted.slice(0,start));
+  if(sorted[1].x<sorted[3].x)sorted=[sorted[0],sorted[3],sorted[2],sorted[1]];
+  return sorted;
+}
+
+function autoDetect(){
+  if(!image)return say('اختر صورة أولاً.');
+  if(!cvReady)return say('محرك القص لم يكتمل تحميله. تحقق من الإنترنت وانتظر قليلاً.');
+  $('autoBtn').disabled=true;
+  say('جارٍ تحليل الصورة والبحث عن حدود المستند...');
+  setTimeout(()=>{
+    try{
+      const src=cv.imread(sourceCanvas);
+      const gray=new cv.Mat(),blur=new cv.Mat(),edges=new cv.Mat();
+      const contours=new cv.MatVector(),hierarchy=new cv.Mat();
+      cv.cvtColor(src,gray,cv.COLOR_RGBA2GRAY);
+      cv.GaussianBlur(gray,blur,new cv.Size(5,5),0);
+      cv.Canny(blur,edges,35,110);
+      cv.dilate(edges,edges,cv.Mat.ones(3,3,cv.CV_8U));
+      cv.findContours(edges,contours,hierarchy,cv.RETR_LIST,cv.CHAIN_APPROX_SIMPLE);
+
+      const W=src.cols,H=src.rows,total=W*H;
+      const target=$('kind').value==='card'?1.586:1.414;
+      let winner=null,bestScore=-1;
+
+      for(let i=0;i<contours.size();i++){
+        const cnt=contours.get(i);
+        const area=cv.contourArea(cnt);
+        if(area<total*.002||area>total*.96){cnt.delete();continue;}
+
+        const rect=cv.minAreaRect(cnt);
+        let rw=rect.size.width,rh=rect.size.height;
+        if(!rw||!rh){cnt.delete();continue;}
+        let ratio=Math.max(rw,rh)/Math.min(rw,rh);
+
+        let ratioPenalty;
+        if($('kind').value==='card'){
+          ratioPenalty=Math.abs(Math.log(ratio/target));
+        }else{
+          ratioPenalty=Math.min(
+            Math.abs(Math.log(ratio/1.414)),
+            Math.abs(Math.log(ratio/.707))
+          );
+        }
+        if(ratioPenalty>0.8){cnt.delete();continue;}
+
+        const box=cv.RotatedRect.points(rect);
+        const boxArea=rw*rh;
+        const fill=area/Math.max(1,boxArea);
+        const score=(area/total)*Math.max(.15,fill)*(1/(1+ratioPenalty*2));
+
+        if(score>bestScore){
+          bestScore=score;
+          if(winner)winner.delete();
+          winner=new cv.Mat();
+          winner=cv.matFromArray(4,1,cv.CV_32FC2,
+            box.flatMap(p=>[p.x,p.y]));
+        }
+        cnt.delete();
+      }
+
+      if(winner && bestScore>.003){
+        const data=winner.data32F;
+        corners=orderPoints([
+          {x:data[0],y:data[1]},
+          {x:data[2],y:data[3]},
+          {x:data[4],y:data[5]},
+          {x:data[6],y:data[7]}
+        ]);
+        drawOverlay();
+        say('تم العثور على حدود محتملة. راجع الإطار الأخضر ثم اضغط اعتماد الزوايا.');
+        winner.delete();
+      }else{
+        say('لم نتمكن من تحديد المستند بثقة. اسحب الزوايا الأربع يدوياً حوله ثم اضغط اعتماد الزوايا.');
+        resetCorners();
+      }
+
+      src.delete();gray.delete();blur.delete();edges.delete();
+      contours.delete();hierarchy.delete();
+    }catch(err){
+      console.error(err);
+      say('حدث خطأ أثناء التحليل. استخدم التحديد اليدوي.');
+    }
+    $('autoBtn').disabled=false;
+  },50);
+}
+
+function applyManual(){
+  if(!image||corners.length!==4)return;
+  try{
+    const pts=orderPoints(corners);
+    const width=Math.max(
+      Math.hypot(pts[1].x-pts[0].x,pts[1].y-pts[0].y),
+      Math.hypot(pts[2].x-pts[3].x,pts[2].y-pts[3].y)
+    );
+    const height=Math.max(
+      Math.hypot(pts[3].x-pts[0].x,pts[3].y-pts[0].y),
+      Math.hypot(pts[2].x-pts[1].x,pts[2].y-pts[1].y)
+    );
+    if(width<20||height<20){say('مساحة القص صغيرة جداً.');return;}
+
+    const src=cv.imread(sourceCanvas);
+    const from=cv.matFromArray(4,1,cv.CV_32FC2,
+      pts.flatMap(p=>[p.x,p.y]));
+    const to=cv.matFromArray(4,1,cv.CV_32FC2,
+      [0,0,width,0,width,height,0,height]);
+    const matrix=cv.getPerspectiveTransform(from,to);
+    const dst=new cv.Mat();
+    cv.warpPerspective(src,dst,matrix,new cv.Size(Math.round(width),Math.round(height)));
+    cv.imshow(resultCanvas,dst);
+    originalResult=resultCtx.getImageData(0,0,resultCanvas.width,resultCanvas.height);
+    src.delete();from.delete();to.delete();matrix.delete();dst.delete();
+    say('تم قص المستند وتصحيح المنظور بنجاح.');
+  }catch(err){
+    console.error(err);
+    say('تعذّر تنفيذ القص. عدّل الزوايا وحاول مرة أخرى.');
   }
-
-  if(best){
-   let pts=[];
-   for(let i=0;i<4;i++){
-    pts.push({x:best.data32S[i*2],y:best.data32S[i*2+1]});
-   }
-   pts=orderPoints(pts);
-   let w=Math.max(distance(pts[0],pts[1]),distance(pts[2],pts[3]));
-   let h=Math.max(distance(pts[0],pts[3]),distance(pts[1],pts[2]));
-   let dst=cv.matFromArray(4,1,cv.CV_32FC2,[
-    0,0,w,0,w,h,0,h
-   ]);
-   let from=cv.matFromArray(4,1,cv.CV_32FC2,[
-    pts[0].x,pts[0].y,pts[1].x,pts[1].y,
-    pts[2].x,pts[2].y,pts[3].x,pts[3].y
-   ]);
-   let M=cv.getPerspectiveTransform(from,dst);
-   let warped=new cv.Mat();
-   cv.warpPerspective(src,warped,M,new cv.Size(Math.round(w),Math.round(h)));
-   cv.imshow('result',warped);
-   message('تم اكتشاف حدود المستند وقصّه.');
-   warped.delete();M.delete();from.delete();dst.delete();best.delete();
-  }else{
-   message('لم يتم العثور على حدود واضحة. جرّب صورة أوضح أو استخدم القص اليدوي لاحقاً.');
-  }
-  src.delete();gray.delete();blur.delete();edges.delete();
-  contours.delete();hierarchy.delete();
- }catch(e){
-  console.error(e);
-  message('تعذّر القص التلقائي. حاول بصورة أخرى.');
- }
 }
 
-function distance(a,b){
- return Math.hypot(a.x-b.x,a.y-b.y);
-}
-function orderPoints(p){
- let sum=p.map(v=>v.x+v.y);
- let diff=p.map(v=>v.x-v.y);
- return [
-  p[sum.indexOf(Math.min(...sum))],
-  p[diff.indexOf(Math.max(...diff))],
-  p[sum.indexOf(Math.max(...sum))],
-  p[diff.indexOf(Math.min(...diff))]
- ];
+function renderResult(){
+  if(!image)return;
+  resultCanvas.width=sourceCanvas.width;
+  resultCanvas.height=sourceCanvas.height;
+  resultCtx.drawImage(sourceCanvas,0,0);
+  originalResult=resultCtx.getImageData(0,0,resultCanvas.width,resultCanvas.height);
 }
 
 function enhance(){
- let c=document.getElementById('result');
- if(!c.width){message('اختر صورة أولاً.');return;}
- let ctx=c.getContext('2d');
- let img=ctx.getImageData(0,0,c.width,c.height);
- let b=Number(document.getElementById('brightness').value);
- let factor=Number(document.getElementById('contrast').value)/100;
- for(let i=0;i<img.data.length;i+=4){
-  for(let j=0;j<3;j++){
-   let v=img.data[i+j];
-   img.data[i+j]=Math.max(0,Math.min(255,(v-128)*factor+128+b));
+  if(!resultCanvas.width)return say('حمّل صورة أولاً.');
+  if(!originalResult)originalResult=resultCtx.getImageData(0,0,resultCanvas.width,resultCanvas.height);
+  const data=new Uint8ClampedArray(originalResult.data);
+  const brightness=Number($('brightness').value);
+  const contrast=Number($('contrast').value)/100;
+  for(let i=0;i<data.length;i+=4){
+    for(let k=0;k<3;k++){
+      data[i+k]=Math.max(0,Math.min(255,(data[i+k]-128)*contrast+128+brightness));
+    }
   }
- }
- ctx.putImageData(img,0,0);
- message('تم تطبيق تحسين الإضاءة والتباين.');
+  resultCtx.putImageData(new ImageData(data,resultCanvas.width,resultCanvas.height),0,0);
+  say('تم تطبيق تحسين الإضاءة والتباين.');
+}
+function resetEnhancement(){
+  if(!originalResult)return;
+  resultCtx.putImageData(originalResult,0,0);
+  $('brightness').value=0;$('contrast').value=100;
+  say('تم إلغاء التحسين.');
 }
 
-function resetEnhance(){
- drawOriginal();
- document.getElementById('brightness').value=0;
- document.getElementById('contrast').value=100;
- document.getElementById('sharpness').value=0;
- message('تمت إعادة الصورة.');
+async function extractText(){
+  if(!resultCanvas.width)return say('اختر صورة أولاً.');
+  $('ocrBtn').disabled=true;
+  $('ocrResult').value='جارٍ تحميل محرك قراءة النصوص...';
+  try{
+    if(!ocrWorker){
+      ocrWorker=await Tesseract.createWorker('ara+eng',1,{
+        logger:m=>{if(m.status)say(m.status+' '+Math.round((m.progress||0)*100)+'%');}
+      });
+    }
+    const result=await ocrWorker.recognize(resultCanvas);
+    $('ocrResult').value=result.data.text||'لم يتم العثور على نص واضح.';
+    say('اكتمل استخراج النصوص.');
+  }catch(err){
+    console.error(err);
+    $('ocrResult').value='تعذّر تحميل محرك القراءة. تحقق من الإنترنت ثم أعد المحاولة.';
+  }
+  $('ocrBtn').disabled=false;
 }
 
-async function readText(){
- let c=document.getElementById('result');
- if(!c.width){message('اختر صورة أولاً.');return;}
- let box=document.getElementById('ocrText');
- box.value='جارٍ تحميل محرك التعرف وقراءة النصوص...';
- try{
-  const worker=await Tesseract.createWorker('ara+eng',1,{
-   logger:m=>{
-    if(m.status)message(m.status+' '+Math.round((m.progress||0)*100)+'%');
-   }
-  });
-  const result=await worker.recognize(c);
-  box.value=result.data.text||'لم يتم العثور على نص واضح.';
-  await worker.terminate();
-  message('اكتمل استخراج النصوص.');
- }catch(e){
-  console.error(e);
-  box.value='تعذّر استخراج النصوص. تحقق من اتصال الإنترنت.';
- }
+async function copyOCR(){
+  const text=$('ocrResult').value;
+  if(!text)return;
+  try{await navigator.clipboard.writeText(text);say('تم نسخ النص.');}
+  catch(e){$('ocrResult').select();document.execCommand('copy');say('تم النسخ.');}
 }
 
-function copyText(){
- let t=document.getElementById('ocrText');
- if(!t.value)return;
- navigator.clipboard.writeText(t.value)
- .then(()=>message('تم نسخ النص.'))
- .catch(()=>{t.select();document.execCommand('copy');});
+function savePDF(){
+  if(!resultCanvas.width)return say('لا توجد صورة لإنشاء PDF.');
+  if(!window.jspdf)return say('مكتبة PDF لم تُحمّل. تحقق من الإنترنت.');
+  const {jsPDF}=window.jspdf;
+  const pdf=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
+  const data=resultCanvas.toDataURL('image/jpeg',.95);
+  const pageW=210,pageH=297,margin=10;
+  const scale=Math.min((pageW-2*margin)/resultCanvas.width,(pageH-2*margin)/resultCanvas.height);
+  const w=resultCanvas.width*scale,h=resultCanvas.height*scale;
+  pdf.addImage(data,'JPEG',(pageW-w)/2,(pageH-h)/2,w,h);
+  pdf.save('METHAQ-SCANNER.pdf');
+  say('تم إنشاء ملف PDF.');
 }
 
-function makePDF(){
- let c=document.getElementById('result');
- if(!c.width){message('اختر صورة أولاً.');return;}
- if(!window.jspdf){message('مكتبة PDF لم تُحمّل. تحقق من الإنترنت.');return;}
- const {jsPDF}=window.jspdf;
- let pdf=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
- let data=c.toDataURL('image/jpeg',.95);
- let maxW=190,maxH=270;
- let ratio=Math.min(maxW/c.width,maxH/c.height);
- let w=c.width*ratio,h=c.height*ratio;
- pdf.addImage(data,'JPEG',(210-w)/2,(297-h)/2,w,h);
- pdf.save('METHAQ-SCANNER.pdf');
- message('تم إنشاء ملف PDF.');
+function downloadImage(){
+  if(!resultCanvas.width)return say('لا توجد صورة لتنزيلها.');
+  const a=document.createElement('a');
+  a.href=resultCanvas.toDataURL('image/jpeg',.96);
+  a.download='METHAQ-SCANNED.jpg';
+  a.click();
+  say('تم تجهيز الصورة للتنزيل.');
 }
+
+/* انتظر حتى يصبح OpenCV جاهزاً فعلياً */
+function waitForOpenCV(){
+  if(window.cv && cv.Mat){
+    cvReady=true;
+    say('محرك معالجة الصور جاهز.');
+  }else{
+    setTimeout(waitForOpenCV,400);
+  }
+}
+waitForOpenCV();
 </script>
 </body>
 </html>
