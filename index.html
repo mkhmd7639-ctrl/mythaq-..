@@ -81,7 +81,7 @@ canvas{max-width:100%;height:auto}
 <section class="card">
  <h2>📷 حالة محرك القص</h2>
  <p class="status warn" id="engineStatus">⏳ جارٍ تحميل محرك معالجة الصور...</p>
- <p id="engineHint">القص التلقائي يعمل أولاً، والقص اليدوي مزوّد بعدسة مكبّرة وأزرار سريعة للسرعة على الجوال.</p>
+ <p id="engineHint">عند الضغط على "قص تلقائياً" تظهر نقاط الزوايا الأربع مباشرة لتأكيدها أو تعديلها ثم الضغط على "التالي".</p>
 </section>
 
 <section class="card">
@@ -97,7 +97,7 @@ canvas{max-width:100%;height:auto}
  <img id="frontPreview" class="preview" hidden>
  <div class="actions">
   <button id="frontCrop" onclick="scan('front')" disabled>✦ قص الأمامية تلقائياً</button>
-  <button class="gray" onclick="manual('front')">قص يدوي سريع</button>
+  <button class="gray" onclick="openCropEditor('front', null, false)">قص يدوي</button>
   <button class="gray" onclick="resetSide('front')">إعادة الأصل</button>
  </div>
  <p id="frontStatus" class="status">لم يتم اختيار الصورة الأمامية.</p>
@@ -116,7 +116,7 @@ canvas{max-width:100%;height:auto}
  <img id="backPreview" class="preview" hidden>
  <div class="actions">
   <button id="backCrop" onclick="scan('back')" disabled>✦ قص الخلفية تلقائياً</button>
-  <button class="gray" onclick="manual('back')">قص يدوي سريع</button>
+  <button class="gray" onclick="openCropEditor('back', null, false)">قص يدوي</button>
   <button class="gray" onclick="resetSide('back')">إعادة الأصل</button>
  </div>
  <p id="backStatus" class="status">لم يتم اختيار الصورة الخلفية.</p>
@@ -194,7 +194,7 @@ function markCVReady() {
  if (window.cv && typeof cv.Mat === 'function' && typeof cv.imread === 'function') {
   cvReady = true;
   say('engineStatus', '✓ محرك معالجة الصور جاهز.', '');
-  $('engineHint').textContent = 'جرّب "قص تلقائياً" أولاً، وإذا احتجت تعديلاً اضغط "قص يدوي سريع" واستعن بالعدسة المكبّرة.';
+  $('engineHint').textContent = 'اضغط "قص تلقائياً" لتحديد النقاط الأربع فوق البطاقة ثم اضغط "التالي".';
  }
 }
 
@@ -215,7 +215,7 @@ function loadOpenCVScript(url, isFallback) {
    say('engineStatus', '⚠ جارٍ التحميل من مصدر بديل...', 'warn');
    loadOpenCVScript('https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.9.0-release.1/dist/opencv.js', true);
   } else {
-   say('engineStatus', '⚠ تعذر تحميل OpenCV؛ القص اليدوي السريع يعمل بالكامل.', 'warn');
+   say('engineStatus', '⚠ تعذر تحميل OpenCV؛ القص اليدوي يعمل بالكامل.', 'warn');
   }
  };
  document.head.appendChild(s);
@@ -238,7 +238,7 @@ const cvPoll = setInterval(() => {
  if (pollCount > 65) {
   clearInterval(cvPoll);
   if (!cvReady) {
-   say('engineStatus', '⚠ تأخر تحميل OpenCV. القص اليدوي السريع جاهز للاستخدام.', 'warn');
+   say('engineStatus', '⚠ تأخر تحميل OpenCV. يمكنك استخدام القص التلقائي/اليدوي مباشرة.', 'warn');
   }
  }
 }, 400);
@@ -284,7 +284,7 @@ function loadSide(name, file) {
    preview.src = c.toDataURL('image/jpeg', 0.94);
    preview.hidden = false;
    $(name + 'Crop').disabled = false;
-   say(name + 'Status', '✓ تم تحميل الصورة (' + w + '×' + h + '). اضغط "قص تلقائياً" أو "قص يدوي سريع".', '');
+   say(name + 'Status', '✓ تم تحميل الصورة (' + w + '×' + h + '). اضغط "قص تلقائياً".', '');
   };
   img.onerror = () => say(name + 'Status', 'تعذر قراءة الصورة.', 'err');
   img.src = reader.result;
@@ -368,173 +368,165 @@ function getMinAreaPoints(rect) {
  ];
 }
 
-function isCleanCardQuad(pts, W, H) {
- const sorted = sortCorners(pts);
- const topW = distance(sorted[0], sorted[1]);
- const botW = distance(sorted[3], sorted[2]);
- const leftH = distance(sorted[0], sorted[3]);
- const rightH = distance(sorted[1], sorted[2]);
-
- if (Math.min(topW, botW, leftH, rightH) < Math.min(W, H) * 0.14) return false;
- if (Math.max(topW, botW) / Math.max(1, Math.min(topW, botW)) > 1.32) return false;
- if (Math.max(leftH, rightH) / Math.max(1, Math.min(leftH, rightH)) > 1.32) return false;
-
- const angleTop = Math.abs(Math.atan2(sorted[1].y - sorted[0].y, sorted[1].x - sorted[0].x)) * 180 / Math.PI;
- const angleBot = Math.abs(Math.atan2(sorted[2].y - sorted[3].y, sorted[2].x - sorted[3].x)) * 180 / Math.PI;
- if (angleTop > 28 || angleBot > 28) return false;
-
- return true;
+function defaultCardNormalized(w, h) {
+ const ratio = 1.586;
+ let bw = 0.78;
+ let bh = (bw * w) / (ratio * h);
+ if (bh > 0.78) {
+  bh = 0.78;
+  bw = (bh * h * ratio) / w;
+ }
+ bw = Math.max(0.25, Math.min(0.92, bw));
+ bh = Math.max(0.25, Math.min(0.92, bh));
+ return [
+  { x: 0.5 - bw / 2, y: 0.5 - bh / 2 },
+  { x: 0.5 + bw / 2, y: 0.5 - bh / 2 },
+  { x: 0.5 + bw / 2, y: 0.5 + bh / 2 },
+  { x: 0.5 - bw / 2, y: 0.5 + bh / 2 }
+ ];
 }
 
+/* يبحث عن النقاط الأربع للبطاقة ثم يفتحها لك مباشرة لتأكيدها أو سحب أي نقطة والضغط على "التالي" */
 function scan(name) {
  const s = sides[name];
  if (!s.image) {
   return say(name + 'Status', 'اختر صورة أولاً.', 'err');
  }
 
- markCVReady();
- if (!cvReady) {
-  return say(name + 'Status', '⏳ محرك OpenCV لم يكتمل تحميله بعد. جرّب "قص يدوي سريع" الآن.', 'warn');
- }
-
  const button = $(name + 'Crop');
  button.disabled = true;
- say(name + 'Status', '🔍 جارٍ فحص الحواف للبحث عن البطاقة...', 'warn');
+ say(name + 'Status', '🔍 جارٍ تحديد نقاط زوايا البطاقة...', 'warn');
 
  setTimeout(() => {
   try {
    const origW = s.canvas.width;
    const origH = s.canvas.height;
-   const procMax = 750;
-   const procScale = Math.min(1, procMax / Math.max(origW, origH));
-   const pW = Math.max(50, Math.round(origW * procScale));
-   const pH = Math.max(50, Math.round(origH * procScale));
+   let detectedNorm = null;
 
-   const tempCanvas = document.createElement('canvas');
-   tempCanvas.width = pW;
-   tempCanvas.height = pH;
-   tempCanvas.getContext('2d').drawImage(s.canvas, 0, 0, pW, pH);
+   markCVReady();
+   if (cvReady && window.cv && typeof cv.imread === 'function') {
+    const procMax = 750;
+    const procScale = Math.min(1, procMax / Math.max(origW, origH));
+    const pW = Math.max(50, Math.round(origW * procScale));
+    const pH = Math.max(50, Math.round(origH * procScale));
 
-   const src = cv.imread(tempCanvas);
-   const gray = new cv.Mat();
-   cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+    const tempCanvas = document.createElement('canvas');
+    tempCanvas.width = pW;
+    tempCanvas.height = pH;
+    tempCanvas.getContext('2d').drawImage(s.canvas, 0, 0, pW, pH);
 
-   const smooth = new cv.Mat();
-   cv.bilateralFilter(gray, smooth, 9, 90, 90);
+    const src = cv.imread(tempCanvas);
+    const gray = new cv.Mat();
+    cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
 
-   const totalArea = pW * pH;
-   const cxP = pW / 2, cyP = pH / 2;
-   const maxDist = Math.hypot(cxP, cyP);
-   let candidates = [];
-   const cardRatio = 1.586;
+    const smooth = new cv.Mat();
+    cv.bilateralFilter(gray, smooth, 9, 90, 90);
 
-   function evaluateBinary(binaryMat, weightBoost = 1.0) {
-    const contours = new cv.MatVector();
-    const hier = new cv.Mat();
-    cv.findContours(binaryMat, contours, hier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+    const totalArea = pW * pH;
+    const cxP = pW / 2, cyP = pH / 2;
+    const maxDist = Math.hypot(cxP, cyP);
+    const cardRatio = 1.586;
 
-    for (let i = 0; i < contours.size(); i++) {
-     const cnt = contours.get(i);
-     const area = cv.contourArea(cnt);
+    let bestQuad = null;
+    let bestScore = 0;
 
-     if (area < totalArea * 0.06 || area > totalArea * 0.88) {
-      cnt.delete();
-      continue;
-     }
+    function checkBinary(binMat, boost = 1.0) {
+     const contours = new cv.MatVector();
+     const hier = new cv.Mat();
+     cv.findContours(binMat, contours, hier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
 
-     const peri = cv.arcLength(cnt, true);
-     const approx = new cv.Mat();
-     cv.approxPolyDP(cnt, approx, 0.02 * peri, true);
-
-     let pts = null;
-     let isExactQuad = false;
-
-     if (approx.rows === 4 && cv.isContourConvex(approx)) {
-      pts = [];
-      for (let r = 0; r < 4; r++) {
-       pts.push({ x: approx.data32S[r * 2], y: approx.data32S[r * 2 + 1] });
-      }
-      isExactQuad = true;
-     } else {
-      const rect = cv.minAreaRect(cnt);
-      const boxArea = rect.size.width * rect.size.height;
-      if (boxArea > 0 && (area / boxArea) > 0.76) {
-       pts = getMinAreaPoints(rect);
-      }
-     }
-     approx.delete();
-
-     if (pts && isCleanCardQuad(pts, pW, pH)) {
-      const sorted = sortCorners(pts);
-      const w = (distance(sorted[0], sorted[1]) + distance(sorted[3], sorted[2])) / 2;
-      const h = (distance(sorted[0], sorted[3]) + distance(sorted[1], sorted[2])) / 2;
-      const ratio = Math.max(w, h) / Math.max(1, Math.min(w, h));
-
-      const err = Math.abs(Math.log(ratio / cardRatio));
-      const ratioScore = Math.exp(-err * 3.8);
-      if (ratioScore < 0.5) {
+     for (let i = 0; i < contours.size(); i++) {
+      const cnt = contours.get(i);
+      const area = cv.contourArea(cnt);
+      if (area < totalArea * 0.05 || area > totalArea * 0.90) {
        cnt.delete();
        continue;
       }
 
-      const quadCx = sorted.reduce((a, p) => a + p.x, 0) / 4;
-      const quadCy = sorted.reduce((a, p) => a + p.y, 0) / 4;
-      const centerDist = Math.hypot(quadCx - cxP, quadCy - cyP) / Math.max(1, maxDist);
-      const centerScore = Math.max(0.2, 1 - centerDist * 0.85);
+      const peri = cv.arcLength(cnt, true);
+      const approx = new cv.Mat();
+      cv.approxPolyDP(cnt, approx, 0.025 * peri, true);
 
-      const areaRatio = area / totalArea;
-      const score = Math.pow(areaRatio, 0.55) * ratioScore * centerScore * (isExactQuad ? 1.35 : 1.0) * weightBoost;
+      let pts = null;
+      let isQuad = false;
+      if (approx.rows === 4 && cv.isContourConvex(approx)) {
+       pts = [];
+       for (let r = 0; r < 4; r++) {
+        pts.push({ x: approx.data32S[r * 2], y: approx.data32S[r * 2 + 1] });
+       }
+       isQuad = true;
+      } else {
+       const rect = cv.minAreaRect(cnt);
+       if (rect.size.width > 20 && rect.size.height > 20) {
+        pts = getMinAreaPoints(rect);
+       }
+      }
+      approx.delete();
 
-      candidates.push({
-       points: sorted.map(p => ({
-        x: Math.max(0, Math.min(origW, p.x / procScale)),
-        y: Math.max(0, Math.min(origH, p.y / procScale))
-       })),
-       score
-      });
+      if (pts) {
+       const sorted = sortCorners(pts);
+       const w = (distance(sorted[0], sorted[1]) + distance(sorted[3], sorted[2])) / 2;
+       const h = (distance(sorted[0], sorted[3]) + distance(sorted[1], sorted[2])) / 2;
+       if (w > 20 && h > 20) {
+        const ratio = Math.max(w, h) / Math.min(w, h);
+        const err = Math.abs(Math.log(ratio / cardRatio));
+        const ratioScore = Math.exp(-err * 3.0);
+
+        const qCx = sorted.reduce((a, p) => a + p.x, 0) / 4;
+        const qCy = sorted.reduce((a, p) => a + p.y, 0) / 4;
+        const centerDist = Math.hypot(qCx - cxP, qCy - cyP) / Math.max(1, maxDist);
+        const centerScore = Math.max(0.25, 1 - centerDist * 0.75);
+        const areaRatio = area / totalArea;
+
+        const score = Math.pow(areaRatio, 0.45) * ratioScore * centerScore * (isQuad ? 1.3 : 1.0) * boost;
+        if (score > bestScore) {
+         bestScore = score;
+         bestQuad = sorted.map(p => ({
+          x: Math.max(0.02, Math.min(0.98, p.x / pW)),
+          y: Math.max(0.02, Math.min(0.98, p.y / pH))
+         }));
+        }
+       }
+      }
+      cnt.delete();
      }
-     cnt.delete();
+     contours.delete();
+     hier.delete();
     }
-    contours.delete();
-    hier.delete();
+
+    const kClose = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(9, 9));
+    for (const [t1, t2] of [[35, 105], [70, 170]]) {
+     const edges = new cv.Mat();
+     cv.Canny(smooth, edges, t1, t2);
+     cv.morphologyEx(edges, edges, cv.MORPH_CLOSE, kClose);
+     checkBinary(edges, 1.2);
+     edges.delete();
+    }
+
+    const otsu = new cv.Mat();
+    cv.threshold(smooth, otsu, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
+    cv.morphologyEx(otsu, otsu, cv.MORPH_CLOSE, kClose);
+    checkBinary(otsu, 1.15);
+
+    const otsuInv = new cv.Mat();
+    cv.bitwise_not(otsu, otsuInv);
+    checkBinary(otsuInv, 1.1);
+
+    src.delete(); gray.delete(); smooth.delete(); kClose.delete(); otsu.delete(); otsuInv.delete();
+
+    if (bestQuad && bestScore > 0.10) {
+     detectedNorm = bestQuad;
+    }
    }
 
-   const kClose = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(9, 9));
-
-   for (const [t1, t2] of [[40, 115], [75, 175]]) {
-    const edges = new cv.Mat();
-    cv.Canny(smooth, edges, t1, t2);
-    cv.morphologyEx(edges, edges, cv.MORPH_CLOSE, kClose);
-    evaluateBinary(edges, 1.2);
-    edges.delete();
-   }
-
-   const otsu = new cv.Mat();
-   cv.threshold(smooth, otsu, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
-   cv.morphologyEx(otsu, otsu, cv.MORPH_CLOSE, kClose);
-   evaluateBinary(otsu, 1.15);
-
-   const otsuInv = new cv.Mat();
-   cv.bitwise_not(otsu, otsuInv);
-   evaluateBinary(otsuInv, 1.1);
-
-   src.delete(); gray.delete(); smooth.delete(); kClose.delete(); otsu.delete(); otsuInv.delete();
-
-   candidates.sort((a, b) => b.score - a.score);
-
-   if (candidates.length > 0 && candidates[0].score > 0.14) {
-    applyCrop(name, candidates[0].points);
-    say(name + 'Status', '✓ تم قص البطاقة تلقائياً بدقة.', '');
-   } else {
-    say(name + 'Status', '⚠ الخلفية منقوشة؛ اضغط "قص يدوي سريع" لضبط الزوايا الأربع بسرعة بالعدسة المكبّرة.', 'warn');
-   }
+   openCropEditor(name, detectedNorm, true);
   } catch (err) {
-   console.error('Scan error:', err);
-   say(name + 'Status', '❌ تعذر القص التلقائي؛ استخدم "قص يدوي سريع".', 'err');
+   console.error('Auto-point error:', err);
+   openCropEditor(name, null, true);
   } finally {
    button.disabled = false;
   }
- }, 40);
+ }, 30);
 }
 
 function applyCrop(name, points) {
@@ -577,8 +569,8 @@ function applyCrop(name, points) {
  refreshPreview(name);
 }
 
-/* قص يدوي سريع جداً على الجوال: خطوط إطار + عدسة مكبّرة + أزرار ضبط سريعة */
-function manual(name) {
+/* نافذة النقاط الأربع: تظهر بعد "قص تلقائياً" أو "قص يدوي" مع زر "التالي" وزر "لا اقتصاص" */
+function openCropEditor(name, initialNormPoints, fromAuto) {
  const s = sides[name];
  if (!s.image) return say(name + 'Status', 'اختر صورة أولاً.', 'err');
  const w = s.canvas.width, h = s.canvas.height;
@@ -589,74 +581,44 @@ function manual(name) {
 
  const info = document.createElement('p');
  info.style.cssText = 'color:white;margin:0;text-align:center;font-weight:bold;font-size:13px';
- info.textContent = 'اسحب النقاط الأربع إلى زوايا البطاقة (تظهر عدسة مكبّرة عند السحب)';
+ info.textContent = fromAuto
+  ? 'تم تحديد النقاط الأربع؛ عدّلها إن لزم ثم اضغط "التالي"'
+  : 'اسحب النقاط الأربع إلى زوايا البطاقة ثم اضغط "التالي"';
 
  const area = document.createElement('div');
- area.style.cssText = 'position:relative;max-width:95vw;max-height:62vh;background:#111;touch-action:none;overflow:hidden;border-radius:10px';
+ area.style.cssText = 'position:relative;max-width:95vw;max-height:66vh;background:#111;touch-action:none;overflow:hidden;border-radius:10px';
 
  const img = document.createElement('img');
  img.src = srcUrl;
- img.style.cssText = 'max-width:95vw;max-height:62vh;display:block;user-select:none;pointer-events:none';
+ img.style.cssText = 'max-width:95vw;max-height:66vh;display:block;user-select:none;pointer-events:none';
  area.appendChild(img);
 
- // خطوط الإطار الرباعي لتوضيح منطقة القص فوراً
  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
  svg.setAttribute('viewBox', '0 0 100 100');
  svg.setAttribute('preserveAspectRatio', 'none');
  svg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
  const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
- poly.setAttribute('fill', 'rgba(41, 219, 161, 0.14)');
- poly.setAttribute('stroke', '#29dba1');
- poly.setAttribute('stroke-width', '0.7');
+ poly.setAttribute('fill', 'rgba(59, 130, 246, 0.16)');
+ poly.setAttribute('stroke', '#38bdf8');
+ poly.setAttribute('stroke-width', '0.75');
  svg.appendChild(poly);
  area.appendChild(svg);
 
- // عدسة مكبّرة للزاوية أثناء السحب
- const loupe = document.createElement('canvas');
- loupe.width = 110;
- loupe.height = 110;
- loupe.style.cssText = 'position:fixed;top:14px;left:14px;width:96px;height:96px;border-radius:50%;border:3px solid #29dba1;box-shadow:0 4px 16px #000a;display:none;pointer-events:none;z-index:120;background:#000';
- document.body.appendChild(loupe);
-
- const loupeImg = new Image();
- loupeImg.src = srcUrl;
-
- let boxScale = 0.72;
- let points = [];
-
- function setPresetCardBox(scaleFactor) {
-  const ratio = 1.586;
-  let bw = 0.72 * scaleFactor;
-  let bh = (bw * w) / (ratio * h);
-  if (bh > 0.76) {
-   bh = 0.76;
-   bw = (bh * h * ratio) / w;
-  }
-  bw = Math.max(0.2, Math.min(0.92, bw));
-  bh = Math.max(0.2, Math.min(0.92, bh));
-  points = [
-   { x: 0.5 - bw / 2, y: 0.5 - bh / 2 },
-   { x: 0.5 + bw / 2, y: 0.5 - bh / 2 },
-   { x: 0.5 + bw / 2, y: 0.5 + bh / 2 },
-   { x: 0.5 - bw / 2, y: 0.5 + bh / 2 }
-  ];
-  update();
- }
+ let points = (initialNormPoints && initialNormPoints.length === 4)
+  ? initialNormPoints.map(p => ({ x: p.x, y: p.y }))
+  : defaultCardNormalized(w, h);
 
  const dots = [];
  for (let i = 0; i < 4; i++) {
   const d = document.createElement('div');
-  d.style.cssText = 'position:absolute;width:30px;height:30px;border-radius:50%;background:#29dba1;border:3px solid white;box-shadow:0 0 8px #000;transform:translate(-50%,-50%);touch-action:none;cursor:grab;z-index:10';
+  d.style.cssText = 'position:absolute;width:28px;height:28px;border-radius:50%;background:#38bdf8;border:3px solid white;box-shadow:0 0 8px #000;transform:translate(-50%,-50%);touch-action:none;cursor:grab;z-index:10';
   area.appendChild(d);
   dots.push(d);
 
   d.addEventListener('pointerdown', e => {
    e.preventDefault();
    d.setPointerCapture(e.pointerId);
-   loupe.style.display = 'block';
-   drawLoupe(points[i].x, points[i].y);
   });
-
   d.addEventListener('pointermove', e => {
    if (!d.hasPointerCapture(e.pointerId)) return;
    const r = area.getBoundingClientRect();
@@ -665,36 +627,7 @@ function manual(name) {
     y: Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))
    };
    update();
-   drawLoupe(points[i].x, points[i].y);
   });
-
-  const hideLoupe = () => {
-   loupe.style.display = 'none';
-  };
-  d.addEventListener('pointerup', hideLoupe);
-  d.addEventListener('pointercancel', hideLoupe);
- }
-
- function drawLoupe(nx, ny) {
-  if (!loupeImg.complete || !loupeImg.naturalWidth) return;
-  const lctx = loupe.getContext('2d');
-  const zoomRadius = 0.08;
-  const sx = Math.max(0, (nx - zoomRadius) * loupeImg.naturalWidth);
-  const sy = Math.max(0, (ny - zoomRadius) * loupeImg.naturalHeight);
-  const sw = Math.min(loupeImg.naturalWidth - sx, zoomRadius * 2 * loupeImg.naturalWidth);
-  const sh = Math.min(loupeImg.naturalHeight - sy, zoomRadius * 2 * loupeImg.naturalHeight);
-
-  lctx.clearRect(0, 0, loupe.width, loupe.height);
-  lctx.drawImage(loupeImg, sx, sy, sw, sh, 0, 0, loupe.width, loupe.height);
-
-  lctx.strokeStyle = '#ef4444';
-  lctx.lineWidth = 2;
-  lctx.beginPath();
-  lctx.moveTo(loupe.width / 2 - 12, loupe.height / 2);
-  lctx.lineTo(loupe.width / 2 + 12, loupe.height / 2);
-  lctx.moveTo(loupe.width / 2, loupe.height / 2 - 12);
-  lctx.lineTo(loupe.width / 2, loupe.height / 2 + 12);
-  lctx.stroke();
  }
 
  function update() {
@@ -704,67 +637,46 @@ function manual(name) {
   });
   poly.setAttribute('points', points.map(p => (p.x * 100) + ',' + (p.y * 100)).join(' '));
  }
-
- setPresetCardBox(boxScale);
-
- const quickBar = document.createElement('div');
- quickBar.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;justify-content:center';
-
- const presetBtn = document.createElement('button');
- presetBtn.className = 'gray';
- presetBtn.style.cssText = 'padding:8px 11px;font-size:12px';
- presetBtn.textContent = 'إطار بطاقة';
- presetBtn.onclick = () => {
-  boxScale = 0.72;
-  setPresetCardBox(boxScale);
- };
-
- const zoomInBtn = document.createElement('button');
- zoomInBtn.className = 'gray';
- zoomInBtn.style.cssText = 'padding:8px 11px;font-size:12px';
- zoomInBtn.textContent = 'توسيع +';
- zoomInBtn.onclick = () => {
-  boxScale = Math.min(1.25, boxScale + 0.12);
-  setPresetCardBox(boxScale);
- };
-
- const zoomOutBtn = document.createElement('button');
- zoomOutBtn.className = 'gray';
- zoomOutBtn.style.cssText = 'padding:8px 11px;font-size:12px';
- zoomOutBtn.textContent = 'تصغير -';
- zoomOutBtn.onclick = () => {
-  boxScale = Math.max(0.35, boxScale - 0.12);
-  setPresetCardBox(boxScale);
- };
-
- quickBar.append(presetBtn, zoomInBtn, zoomOutBtn);
+ update();
 
  const actions = document.createElement('div');
- actions.style.cssText = 'display:flex;gap:10px;justify-content:center';
- const crop = document.createElement('button');
- crop.className = 'green';
- crop.textContent = '✓ اعتماد القص';
- const cancel = document.createElement('button');
- cancel.textContent = 'إلغاء';
- cancel.className = 'gray';
- actions.append(crop, cancel);
- overlay.append(info, area, quickBar, actions);
+ actions.style.cssText = 'display:flex;gap:8px;justify-content:center;flex-wrap:wrap';
+
+ const nextBtn = document.createElement('button');
+ nextBtn.className = 'green';
+ nextBtn.textContent = '✓ التالي';
+
+ const noCropBtn = document.createElement('button');
+ noCropBtn.className = 'gray';
+ noCropBtn.textContent = 'لا اقتصاص';
+
+ const cancelBtn = document.createElement('button');
+ cancelBtn.className = 'gray';
+ cancelBtn.textContent = 'إلغاء';
+
+ actions.append(nextBtn, noCropBtn, cancelBtn);
+ overlay.append(info, area, actions);
  document.body.appendChild(overlay);
 
- function cleanup() {
-  loupe.remove();
+ cancelBtn.onclick = () => {
   overlay.remove();
- }
+  say(name + 'Status', 'تم إلغاء القص.', '');
+ };
 
- cancel.onclick = cleanup;
- crop.onclick = () => {
+ noCropBtn.onclick = () => {
+  overlay.remove();
+  refreshPreview(name);
+  say(name + 'Status', 'تم الإبقاء على الصورة بدون اقتصاص.', '');
+ };
+
+ nextBtn.onclick = () => {
   const pts = points.map(p => ({ x: p.x * w, y: p.y * h }));
-  cleanup();
+  overlay.remove();
   try {
    applyCrop(name, pts);
-   say(name + 'Status', '✓ تم تطبيق القص اليدوي وفرد البطاقة بسرعة.', '');
+   say(name + 'Status', '✓ تم اعتماد القص وفرد البطاقة بنجاح.', '');
   } catch (err) {
-   say(name + 'Status', '❌ تعذر تطبيق القص اليدوي.', 'err');
+   say(name + 'Status', '❌ تعذر تطبيق القص.', 'err');
   }
  };
 }
