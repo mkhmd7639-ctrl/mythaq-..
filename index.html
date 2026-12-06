@@ -221,10 +221,8 @@ function loadOpenCVScript(url, isFallback) {
  document.head.appendChild(s);
 }
 
-// بدء التحميل
 loadOpenCVScript('https://docs.opencv.org/4.x/opencv.js', false);
 
-// فحص دوري + تحويل تلقائي للبديل إذا تأخر
 let pollCount = 0;
 const cvPoll = setInterval(() => {
  markCVReady();
@@ -233,7 +231,7 @@ const cvPoll = setInterval(() => {
   clearInterval(cvPoll);
   return;
  }
- if (pollCount === 25 && !fallbackLoaded) { // بعد ~10 ثوانٍ
+ if (pollCount === 25 && !fallbackLoaded) {
   fallbackLoaded = true;
   loadOpenCVScript('https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.9.0-release.1/dist/opencv.js', true);
  }
@@ -345,17 +343,8 @@ function expandQuad(pts, padRatio = 0.025) {
  }));
 }
 
+// حساب زوايا المستطيل المائل مباشرة بدون الاعتماد على cv.boxPoints
 function getMinAreaPoints(rect) {
- if (typeof cv.boxPoints === 'function') {
-  const vertices = new cv.Mat();
-  cv.boxPoints(rect, vertices);
-  const pts = [];
-  for (let i = 0; i < 4; i++) {
-   pts.push({ x: vertices.data32F[i * 2], y: vertices.data32F[i * 2 + 1] });
-  }
-  vertices.delete();
-  return pts;
- }
  const cx = rect.center.x, cy = rect.center.y;
  const w = rect.size.width / 2, h = rect.size.height / 2;
  const rad = rect.angle * Math.PI / 180;
@@ -381,7 +370,6 @@ function isValidQuad(pts, W, H) {
  return true;
 }
 
-/* محرك قص تلقائي شامل: بطاقات صغيرة + صور غير واضحة + كشف بديل مضمون */
 function scan(name) {
  const s = sides[name];
  if (!s.image) {
@@ -415,7 +403,6 @@ function scan(name) {
    const gray = new cv.Mat();
    cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
 
-   // تحسين التباين + شحذ الحواف للصور الضبابية
    const enhanced = new cv.Mat();
    if (typeof cv.CLAHE === 'function') {
     const clahe = new cv.CLAHE(3.5, new cv.Size(8, 8));
@@ -517,7 +504,6 @@ function scan(name) {
    const kSmall = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5));
    const kMed = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(9, 9));
 
-   // 1. Canny متعدد العتبات
    for (const [t1, t2] of [[15, 55], [35, 105], [65, 165]]) {
     const edges = new cv.Mat();
     cv.Canny(smooth, edges, t1, t2);
@@ -526,7 +512,6 @@ function scan(name) {
     edges.delete();
    }
 
-   // 2. التدرج المورفولوجي للبطاقات الضبابية
    const grad = new cv.Mat();
    cv.morphologyEx(smooth, grad, cv.MORPH_GRADIENT, kSmall);
    const gradBin = new cv.Mat();
@@ -535,7 +520,6 @@ function scan(name) {
    evaluateBinary(gradBin, 1.25, 0.015);
    grad.delete(); gradBin.delete();
 
-   // 3. Otsu مباشر ومقلوب
    const otsu = new cv.Mat();
    cv.threshold(smooth, otsu, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
    cv.morphologyEx(otsu, otsu, cv.MORPH_CLOSE, kSmall);
@@ -545,7 +529,6 @@ function scan(name) {
    cv.bitwise_not(otsu, otsuInv);
    evaluateBinary(otsuInv, 1.1, 0.015);
 
-   // 4. عتبة تكيفية للظلال
    const adapt = new cv.Mat();
    cv.adaptiveThreshold(smooth, adapt, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 29, 8);
    cv.morphologyEx(adapt, adapt, cv.MORPH_CLOSE, kSmall);
@@ -560,7 +543,6 @@ function scan(name) {
     applyCrop(name, candidates[0].points);
     say(name + 'Status', '✓ تم القص التلقائي بنجاح.', '');
    } else {
-    // قص احتياطي ذكي بنسبة البطاقة حول منتصف الصورة إذا كانت الحواف غير قابلة للتمييز آلياً
     const cardRatio = 1.586;
     let cw = origW * 0.78;
     let ch = cw / cardRatio;
